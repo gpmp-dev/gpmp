@@ -39,6 +39,7 @@ docs = [
     "numpydoc",
     "jupyter-sphinx",
     "sphinxcontrib-bibtex",
+    "corner",
     "witchhazel",
     "furo",
 ]

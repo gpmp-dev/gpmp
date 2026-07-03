@@ -1,25 +1,25 @@
 2D interpolation
 ================
 
-This example builds an anisotropic Matern GP on a two-dimensional test function.
-It illustrates the same modeling sequence as the 1D interpolation example, but
+This example builds an anisotropic Matérn GP on a two-dimensional test function.
+It illustrates the same sequence as the 1D interpolation example, but
 with a two-dimensional input space and contour plots for spatial diagnostics.
 
 What this example does
 ----------------------
 
 The script selects a two-dimensional test function, draws observation points,
-constructs a GP model, and selects covariance parameters with a REMAP criterion.
+defines a GP, and selects covariance parameters with a REMAP criterion.
 The covariance vector follows the convention
-``[log(sigma2), -log(rho_0), -log(rho_1)]``. The selected model is evaluated on
-a regular grid to compare the reference function and the GP approximation.
+``[log(sigma2), -log(rho_0), -log(rho_1)]``. The selected predictor is evaluated
+on a regular grid to compare the reference function and the GP prediction.
 
 Mathematical description
 ------------------------
 
-The model is the same noise-free conditional GP as in the 1D interpolation
-example, but with two-dimensional points
-:math:`x=(x_0,x_1)`. The anisotropic Matern kernel uses the scaled distance
+The GP uses the same noise-free conditional formulation as in the 1D
+interpolation example, but with two-dimensional points
+:math:`x=(x_0,x_1)`. The anisotropic Matérn kernel uses the scaled distance
 
 .. math::
 

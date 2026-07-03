@@ -3,7 +3,7 @@ Examples
 
 The repository contains runnable scripts in the ``examples/`` directory. The
 pages below are rendered from a selected subset of those scripts. Each page
-states the modeling objective, shows at least one plot, and then includes the
+states the objective, shows at least one plot, and then includes the
 full script so that the example can be copied or run directly.
 
 Example coverage
@@ -35,7 +35,7 @@ The latent process is denoted by :math:`Z`. A typical model is
    Z \sim \mathcal{GP}(m, k_\theta),
 
 where :math:`m` is the mean function and :math:`k_\theta` is the covariance
-kernel. In the Matern examples, the covariance parameter vector follows the
+kernel. In the Matérn examples, the covariance parameter vector follows the
 convention
 
 .. math::
@@ -65,16 +65,16 @@ Selected examples
    * - Topic
      - Page
      - What it illustrates
-   * - Matern covariance functions
+   * - Matérn covariance functions
      - :doc:`materncov`
-     - Compare half-integer Matern kernels and their smoothness behavior.
+     - Compare half-integer Matérn kernels and their smoothness behavior.
    * - 1D interpolation
      - :doc:`interpolation_1d`
-     - Build a noise-free GP model, select covariance parameters, and plot the
+     - Build a noise-free GP interpolator, select covariance parameters, and plot the
        posterior.
    * - 2D interpolation
      - :doc:`interpolation_2d`
-     - Build an anisotropic Matern model and inspect reference, prediction,
+     - Build an anisotropic Matérn GP and inspect reference, prediction,
        error, and uncertainty fields.
    * - Higher-dimensional interpolation
      - :doc:`interpolation_nd`

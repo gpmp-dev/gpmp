@@ -1,7 +1,7 @@
 Higher-dimensional interpolation
 ================================
 
-This example applies anisotropic Matern GP interpolation to a test function in
+This example applies anisotropic Matérn GP interpolation to a test function in
 dimension greater than two. Since direct contour plots are no longer available,
 the preview uses prediction scatter plots, leave-one-out (LOO) diagnostics, and
 one-dimensional cross sections.
@@ -18,7 +18,7 @@ removed value.
 Mathematical description
 ------------------------
 
-The model remains the universal-kriging model used in the one-dimensional
+The model uses the universal-kriging formulation from the one-dimensional
 example:
 
 .. math::

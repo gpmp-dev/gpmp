@@ -56,8 +56,8 @@ API points
   function that adds a nugget or input-dependent noise term.
 * ``model.predict`` still returns posterior mean and variance for the target
   inputs supplied by the user.
-* The distinction between noisy observations and latent targets is a modeling
-  convention encoded in the covariance function, not a separate GPmp model
+* The distinction between noisy observations and latent targets is a convention
+  encoded in the covariance function, not a separate GPmp model
   class.
 
 .. jupyter-execute::

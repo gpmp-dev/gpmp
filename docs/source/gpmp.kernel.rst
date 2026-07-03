@@ -12,7 +12,7 @@ pages for covariance helpers, parameter selection, and prior terms.
 Covariance parameter convention
 -------------------------------
 
-For anisotropic Matern covariances, GPmp uses the vector
+For anisotropic Matérn covariances, GPmp uses the vector
 
 ``covparam = [log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``.
 
@@ -48,7 +48,7 @@ If a custom selection criterion is used, it must accept backend-native
 API pages
 ---------
 
-* :doc:`gpmp.kernel.covariance` documents Matern and exponential covariance
+* :doc:`gpmp.kernel.covariance` documents Matérn and exponential covariance
   helpers and automatic initial guesses for covariance parameters.
 * :doc:`gpmp.kernel.selection` documents likelihood objectives, gradient
   wrappers, and ML / REML / REMAP selection procedures.

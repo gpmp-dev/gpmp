@@ -16,10 +16,10 @@
 | [PyPI](https://pypi.org/project/gpmp/)
 | [gpmp-contrib](https://github.com/gpmp-dev/gpmp-contrib)
 
-GPmp provides building blocks for kriging / Gaussian-process (GP)
-interpolation and regression: covariance modeling, covariance-parameter
-selection, diagnostics, conditional simulation, and posterior sampling of
-covariance parameters.
+GPmp provides building blocks for Gaussian-process (GP) interpolation and
+regression, also called kriging: mean functions, covariance functions,
+covariance-parameter selection, diagnostics, conditional simulation, and
+posterior sampling of covariance parameters.
 
 The package is meant for GP-based algorithms and research software. Its API is
 small and explicit: users provide the mean and covariance functions, choose or
@@ -51,7 +51,7 @@ large-scale approximate inference is future work.
   parameter reports, and selection-criterion cross sections.
 - **Posterior covariance-parameter sampling:** adaptive Metropolis-Hastings,
   NUTS, and tempered Sequential Monte Carlo.
-- **Conditional simulation:** conditional sample paths for GP models.
+- **Conditional simulation:** conditional sample paths of fitted GPs.
 - **Data utilities:** random designs, splits, cross-validation helpers, and
   dataloaders for batched criterion evaluation.
 - **Plotting helpers:** plotting utilities for GP predictions,
@@ -186,7 +186,7 @@ def mean(x, param):
 
 
 def covariance(x, y, covparam, pairwise=False):
-    p = 3  # Matern regularity p + 1/2
+    p = 3  # Matérn regularity p + 1/2
     return gp.kernel.maternp_covariance(x, y, p, covparam, pairwise)
 
 

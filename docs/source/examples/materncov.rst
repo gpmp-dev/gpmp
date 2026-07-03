@@ -1,7 +1,7 @@
-Plotting Matern covariances
+Plotting Matérn covariances
 ===========================
 
-This example plots Matern covariance kernels with half-integer smoothness
+This example plots Matérn covariance kernels with half-integer smoothness
 parameters. It is the smallest example in the documentation and shows the shape
 of the kernels used by the interpolation and regression examples.
 
@@ -10,7 +10,7 @@ What this example does
 
 The script builds a one-dimensional grid of scaled distances ``h`` and evaluates
 ``gp.kernel.maternp_kernel(p, abs(h))`` for several integer values of ``p``.
-For half-integer Matern kernels, ``nu = p + 1/2``. Increasing ``p`` produces
+For half-integer Matérn kernels, ``nu = p + 1/2``. Increasing ``p`` produces
 smoother sample paths and a covariance function that is flatter near the
 origin.
 
@@ -18,7 +18,7 @@ Mathematical description
 ------------------------
 
 The function ``maternp_kernel`` returns the correlation part of a stationary
-Matern covariance. For :math:`\nu = p + 1/2`, GPmp evaluates
+Matérn covariance. For :math:`\nu = p + 1/2`, GPmp evaluates
 
 .. math::
 

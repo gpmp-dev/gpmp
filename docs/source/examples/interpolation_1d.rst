@@ -11,7 +11,7 @@ What this example does
 
 The script creates observation points ``xi`` and observations ``zi`` from a
 known reference function. It defines a constant-mean GP with an anisotropic
-Matern covariance and calls ``gp.kernel.select_parameters_with_reml``. The
+Matérn covariance and calls ``gp.kernel.select_parameters_with_reml``. The
 selected covariance parameters are stored in ``model.covparam`` and are then
 used by ``model.predict`` on a dense grid ``xt``.
 

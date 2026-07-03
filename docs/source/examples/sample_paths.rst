@@ -12,7 +12,7 @@ What this example does
 The script builds a one-dimensional GP, conditions it on observations, and draws
 sample paths from the posterior process. The conditional paths are generated so
 that they are consistent with the observations and with the selected covariance
-model.
+function and covariance parameters.
 
 Mathematical description
 ------------------------
@@ -45,7 +45,7 @@ sample paths show possible function realizations.
 API points
 ----------
 
-* Conditional sample paths use the same covariance model as prediction.
+* Conditional sample paths use the same covariance function as prediction.
 * Use sample paths when an algorithm needs random functions, beyond pointwise
   marginal uncertainty.
 * The noise-free setting forces conditional paths to match observations exactly.

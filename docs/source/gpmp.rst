@@ -1,7 +1,7 @@
 API reference
 =============
 
-GPmp's primary modeling interface is array-based. Arrays are backend-native
+GPmp's primary interface is array-based. Arrays are backend-native
 objects managed by :mod:`gpmp.num`: NumPy arrays with the NumPy backend and
 PyTorch tensors with the torch backend. The :mod:`gpmp.core`
 module defines the GP model object, and :mod:`gpmp.kernel` provides

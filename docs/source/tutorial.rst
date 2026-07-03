@@ -1,7 +1,7 @@
 GPmp Tutorial
 =============
 
-This tutorial builds a Gaussian-process model with GPmp, selects covariance
+This tutorial defines a Gaussian process with GPmp, selects covariance
 parameters, checks predictions, and inspects one-dimensional cross sections of
 the predictor. It assumes basic knowledge of Gaussian processes. For background
 on Gaussian-process prediction, see
@@ -70,11 +70,11 @@ Parameter selection
 -------------------
 
 In GPmp, covariance parameters are stored in a vector ``covparam``. For
-Matérn covariance models, the first entry is usually
+Matérn covariance functions, the first entry is usually
 :math:`\log(\sigma^2)` and the remaining entries are log inverse
 lengthscales, :math:`-\log(\rho_j)`.
 
-The choice of selection criterion is part of the modeling problem.
+The choice of selection criterion is part of the GP specification.
 :cite:t:`petit2023parameter` gives an empirical comparison of
 parameter-selection criteria in GP interpolation.
 
@@ -158,7 +158,7 @@ parameters to the restricted likelihood. If
 
 where :math:`\mathrm{NLRL}` is the negative log restricted likelihood.
 The prior can regularize poorly identified covariance parameters. Background
-on kriging models and covariance parameterization is given by
+on kriging and covariance-parameter conventions is given by
 :cite:t:`stein1999kriging,chiles1999geostatistics`. GPmp provides REMAP
 helpers with priors on :math:`\log(\sigma^2)` and on log lengthscales.
 
@@ -167,8 +167,8 @@ Minimal sequence
 ----------------
 
 The following code is a complete GPmp sequence on the four-dimensional
-Hartmann function. It creates observation points, defines a GP model,
-selects covariance parameters by REML, and predicts at test points.
+Hartmann function. It creates observation points, defines mean and covariance
+functions, selects covariance parameters by REML, and predicts at test points.
 The observations are treated as noise-free. To use noisy observations or
 a nugget term, define a covariance function that adds the observation
 noise on the diagonal. See :doc:`examples/regression_noisy` for a

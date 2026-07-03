@@ -2,15 +2,15 @@ Custom covariance
 =================
 
 This example shows how to define a covariance function outside GPmp's built-in
-Matern helpers and use it in a one-dimensional interpolation example.
+Matérn helpers and use it in a one-dimensional interpolation example.
 
 What this example does
 ----------------------
 
 The script defines a user covariance callable with the same signature expected
 by :class:`gpmp.core.Model`: ``covariance(x, y, covparam, pairwise=False)``.
-It then builds a GP model from that covariance, selects covariance parameters,
-and predicts on a dense one-dimensional grid.
+It then builds a GP using that covariance function, selects covariance
+parameters, and predicts on a dense one-dimensional grid.
 
 Outputs
 -------
@@ -68,7 +68,7 @@ is the callable passed to ``gpmp.core.Model``.  The small nugget added in
 ``kernel_ii_or_tt`` is numerical jitter on same-set covariance matrices.  It is
 not an observation-noise model.
 
-The example uses a one-dimensional Matern covariance with
+The example uses a one-dimensional Matérn covariance with
 
 .. math::
 

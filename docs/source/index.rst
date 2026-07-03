@@ -1,10 +1,10 @@
 GPmp Documentation
 ==================
 
-``GPmp`` provides building blocks for kriging / Gaussian-process (GP)
-interpolation and regression: covariance modeling, covariance-parameter
-selection, diagnostics, conditional simulation, and posterior sampling of
-covariance parameters.
+``GPmp`` provides building blocks for Gaussian-process (GP) interpolation and
+regression, also called kriging: mean functions, covariance functions,
+covariance-parameter selection, diagnostics, conditional simulation, and
+posterior sampling of covariance parameters.
 
 The package is meant for GP-based algorithms and research software. Its API is
 small and explicit: users provide the mean and covariance functions, choose or
@@ -20,7 +20,7 @@ Features
   parameter-selection criteria.
 * Posterior parameter sampling with MH, NUTS, and SMC helpers.
 * Leave-one-out diagnostics, model reports, and selection-criterion plots.
-* Conditional sample paths and utilities for Matérn covariance models.
+* Conditional sample paths and utilities for Matérn covariance functions.
 
 Positioning
 -----------
@@ -34,7 +34,7 @@ diagnostics, and posterior samplers.
   `GPJax <https://docs.jaxgaussianprocesses.com/>`_ provide APIs for
   scalable, variational, deep, or multi-output GP models.
 * `SMT <https://smt.readthedocs.io/>`_ provides engineering surrogate
-  modeling tools, with sampling methods, mixed variables, and several
+  tools, with sampling methods, mixed variables, and several
   surrogate model families.
 * `scikit-learn <https://scikit-learn.org/stable/modules/gaussian_process.html>`_
   provides a stable estimator API for standard GP regression and

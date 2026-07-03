@@ -12,11 +12,12 @@ chosen prior.
 What this example does
 ----------------------
 
-The rendered preview performs REMAP parameter selection and plots the posterior
-prediction. The full script continues by sampling covariance parameters with
-the posterior-sampling helpers in :mod:`gpmp.mcmc`. The available public
-wrappers cover adaptive Metropolis-Hastings, NUTS, and tempered Sequential
-Monte Carlo (SMC).
+The rendered preview performs REMAP parameter selection, plots the posterior
+prediction, runs a short adaptive Metropolis-Hastings sampler, and displays the
+sampled distribution of the covariance parameters. The full script also shows
+selection-criterion cross sections and can be switched between
+Metropolis-Hastings and NUTS. The available public wrappers cover adaptive
+Metropolis-Hastings, NUTS, and tempered Sequential Monte Carlo (SMC).
 
 Mathematical target
 -------------------
@@ -152,7 +153,7 @@ Sequential Monte Carlo
     :math:`\exp[-J(\theta)/T]`, starting from a high temperature and ending at
     the requested final temperature. Resampling and MH rejuvenation steps are
     used to keep particles in high-density regions. SMC is useful for comparing
-    separated posterior regions, but it depends strongly on the initialization
+    separated posterior regions, but it is sensitive to the initialization
     region and the tempering schedule.
 
 How to interpret the output
@@ -170,6 +171,13 @@ traces before interpreting summaries. For SMC, inspect the final particle
 cloud, effective sample size behavior, and whether resampling has collapsed
 particles into a small number of distinct states.
 
+The parameter-distribution figure below uses
+`corner <https://corner.readthedocs.io/en/latest/>`_ on the transformed
+coordinates :math:`\log_{10}(\sigma)` and :math:`\log_{10}(\rho)`. The
+diagonal panels show marginal distributions. The off-diagonal panel shows the
+two-dimensional sample density. The dark-gold marker and lines show the REMAP
+estimate used to initialize the posterior exploration.
+
 API points
 ----------
 
@@ -186,8 +194,11 @@ API points
 .. jupyter-execute::
    :hide-code:
 
+   import contextlib
+   import io
    from examples import gpmp_example23_1d_interpolation_posterior_sampling as ex
 
+   ex.gnp.set_seed(1234)
    xt, zt, xi, zi = ex.generate_data()
    model = ex.gp.core.Model(ex.constant_mean, ex.kernel)
    model, info = (
@@ -197,6 +208,82 @@ API points
    )
    zpm, zpv = model.predict(xi, zi, xt)
    ex.visualize_results(xt, zt, xi, zi, zpm, zpv)
+
+   with contextlib.redirect_stdout(io.StringIO()):
+       samples, mh = ex.sample_from_selection_criterion_mh(
+           info,
+           n_steps_total=800,
+           burnin_period=400,
+           n_chains=4,
+           n_pool=2,
+           silent=True,
+           show_progress=False,
+           plot_chains=False,
+           plot_empirical_distributions=False,
+       )
+
+The corner plot is produced by the following code.
+
+.. jupyter-execute::
+
+   import corner
+   import numpy as np
+   from matplotlib.lines import Line2D
+
+   log10_sigma = samples[..., 0].reshape(-1) / (2.0 * np.log(10.0))
+   log10_rho = -samples[..., 1].reshape(-1) / np.log(10.0)
+   samples_corner = np.column_stack((log10_sigma, log10_rho))
+   remap = (
+       float(info.covparam[0] / (2.0 * np.log(10.0))),
+       float(-info.covparam[1] / np.log(10.0)),
+   )
+   plot_range = []
+   for j in range(samples_corner.shape[1]):
+       lo = min(np.min(samples_corner[:, j]), remap[j])
+       hi = max(np.max(samples_corner[:, j]), remap[j])
+       margin = max(0.20 * (hi - lo), 0.05)
+       plot_range.append((lo - margin, hi + margin))
+
+   fig = corner.corner(
+       samples_corner,
+       labels=[r"$\log_{10}(\sigma)$", r"$\log_{10}(\rho)$"],
+       range=plot_range,
+       bins=28,
+       smooth=1.0,
+       smooth1d=1.0,
+       quantiles=[0.16, 0.5, 0.84],
+       show_titles=True,
+       title_fmt=".2f",
+       plot_datapoints=True,
+       plot_density=True,
+       plot_contours=True,
+       fill_contours=True,
+       contour_kwargs={"colors": "#003d45", "linewidths": 0.9},
+       pcolor_kwargs={"cmap": "cividis"},
+       hist_kwargs={"color": "#027bab", "linewidth": 1.2},
+   )
+   axes = np.asarray(fig.axes).reshape((2, 2))
+   remap_color = "#b8860b"
+   axes[0, 0].axvline(remap[0], color=remap_color, linewidth=1.5)
+   axes[1, 0].axvline(remap[0], color=remap_color, linewidth=1.5)
+   axes[1, 0].axhline(remap[1], color=remap_color, linewidth=1.5)
+   axes[1, 0].plot(
+       remap[0],
+       remap[1],
+       marker="o",
+       color=remap_color,
+       markersize=5,
+   )
+   axes[1, 1].axvline(remap[1], color=remap_color, linewidth=1.5)
+   axes[0, 1].axis("off")
+   axes[0, 1].legend(
+       [Line2D([0], [0], color=remap_color, marker="o", linewidth=1.5)],
+       ["REMAP estimate"],
+       loc="center",
+       frameon=False,
+   )
+   fig.suptitle("Sampled covariance-parameter distribution", y=1.02)
+   fig.tight_layout()
 
 Script: ``examples/gpmp_example23_1d_interpolation_posterior_sampling.py``
 
