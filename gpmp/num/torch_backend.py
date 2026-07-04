@@ -891,16 +891,24 @@ def cholesky_inv(A):
 
 # ..................................................
 
-# Build a global Torch Generator
+# Build global generators controlled by gpmp.num.set_seed.
 _torch_gen = torch.Generator()
-_torch_gen.manual_seed(1234)
+_torch_gen.manual_seed(_config.seed)
+_np_rng = numpy.random.default_rng(seed=_config.seed)
 
 
 def set_seed(seed):
-    """Set the global Torch generator seed."""
-    global _torch_gen
+    """Set the global Torch and NumPy-compatible generator seed."""
+    global _torch_gen, _np_rng
+    _config.seed = int(seed)
     _torch_gen = torch.Generator()
     _torch_gen.manual_seed(seed)
+    _np_rng = numpy.random.default_rng(seed=seed)
+
+
+def random_generator():
+    """Return the NumPy-compatible random generator controlled by set_seed."""
+    return _np_rng
 
 
 def rand(*shape):

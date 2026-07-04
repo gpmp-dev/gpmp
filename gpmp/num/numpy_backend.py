@@ -470,13 +470,18 @@ def cholesky_solve(A, b):
 
 # ..................................................
 
-# Build one global RNG (or let the user set the seed somewhere):
-_np_rng = numpy.random.default_rng(seed=1234)
+# Build one global RNG controlled by gpmp.num.set_seed.
+_np_rng = numpy.random.default_rng(seed=_config.seed)
 
 def set_seed(seed: int) -> None:
     """Set the global NumPy generator seed."""
     global _np_rng
+    _config.seed = int(seed)
     _np_rng = numpy.random.default_rng(seed=seed)
+
+def random_generator():
+    """Return the NumPy-compatible random generator controlled by set_seed."""
+    return _np_rng
 
 def rand(*shape: int) -> ArrayLike:
     try:

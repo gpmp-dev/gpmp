@@ -12,6 +12,8 @@ import numpy as np
 from scipy.stats import qmc
 from scipy.spatial.distance import cdist, pdist
 
+import gpmp.num as gnp
+
 
 def maxdist(sample):
     """
@@ -193,7 +195,7 @@ def randunif(dim, n, box):
     numpy.ndarray
         Random uniform sample in the specified box.
     """
-    sample = np.random.rand(n, dim)
+    sample = gnp.to_np(gnp.rand(n, dim))
     sample = scale(sample, box)
 
     return sample
@@ -225,7 +227,7 @@ def ldrandunif(dim, n, box, max_iter=50):
     """
     mindiscrepany = 1e6  # large number
     for i in range(max_iter):
-        sample = np.random.rand(n, dim)
+        sample = gnp.to_np(gnp.rand(n, dim))
         d = discrepancy(sample)
         if d < mindiscrepany:
             mindiscrepany = d
@@ -256,7 +258,9 @@ def maximinlhs(dim, n, box, max_iter=1000):
     numpy.ndarray
         Maximin Latin Hypercube Sample within the specified box.
     """
-    sampler = qmc.LatinHypercube(d=dim, optimization=None)
+    sampler = qmc.LatinHypercube(
+        d=dim, optimization=None, seed=gnp.random_generator()
+    )
 
     maximindist = 0
     for i in range(max_iter):
@@ -289,7 +293,9 @@ def maximinldlhs(dim, n, box):
     numpy.ndarray
         Maximin low-discrepancy Latin Hypercube Sample within the specified box.
     """
-    sampler = qmc.LatinHypercube(d=dim, optimization="random-cd")
+    sampler = qmc.LatinHypercube(
+        d=dim, optimization="random-cd", seed=gnp.random_generator()
+    )
 
     max_iter = 10
     maximindist = 0

@@ -102,9 +102,13 @@ Random numbers
 --------------
 
 Use ``gpmp.num.set_seed`` for backend-specific reproducibility. Random
-functions return backend-native objects.
+functions return backend-native objects. ``gpmp.num.random_generator`` exposes
+the NumPy-compatible generator used by NumPy/SciPy utilities such as design
+generation.
 
 .. autofunction:: gpmp.num.set_seed
+
+.. autofunction:: gpmp.num.random_generator
 
 .. autofunction:: gpmp.num.rand
 

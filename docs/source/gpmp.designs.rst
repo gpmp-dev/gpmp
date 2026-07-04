@@ -10,5 +10,8 @@ points, and ``ldrandunif``/``maximinlhs``/``maximinldlhs`` for low-discrepancy
 or Latin-hypercube designs. Distance helpers such as ``mindist``, ``maxdist``,
 and ``filldist_approx`` summarize point-set geometry.
 
+Stochastic designs use the random generator controlled by
+``gpmp.num.set_seed``.
+
 .. automodule:: gpmp.misc.designs
    :members:
