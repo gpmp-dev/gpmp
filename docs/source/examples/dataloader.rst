@@ -43,8 +43,8 @@ Points near the diagonal indicate accurate predictions. Systematic deviations
 from the diagonal suggest bias, poor covariance parameters, or insufficient
 observations.
 
-API points
-----------
+Functions used
+--------------
 
 * Selection functions accept either explicit ``xi, zi`` arrays or a
   ``dataloader``. Do not pass both.
@@ -56,7 +56,7 @@ API points
 .. jupyter-execute::
    :hide-code:
 
-   from examples import gpmp_example30_dataloader as ex
+   from examples import gpmp_example40_dataloader as ex
    from gpmp.dataloader import Dataset, DataLoader
 
    problem_name, f, dim, box, ni, xi, nt, xt = ex.choose_test_case(1, ni=200)
@@ -70,8 +70,8 @@ API points
    zpm, zpv = model.predict(xi, zi, xt)
    ex.visualize_predictions(problem_name, zt, zpm)
 
-Script: ``examples/gpmp_example30_dataloader.py``
+Script: ``examples/gpmp_example40_dataloader.py``
 
-.. literalinclude:: ../../../examples/gpmp_example30_dataloader.py
+.. literalinclude:: ../../../examples/gpmp_example40_dataloader.py
    :language: python
    :linenos:

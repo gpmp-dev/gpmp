@@ -109,7 +109,9 @@ def main():
     model, info = gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
         model, xi, zi, info=True
     )
-    gp.modeldiagnosis.diag(model, info, xi, zi)
+    gp.modeldiagnosis.diag(
+        model, "linear_mean_maternp_anisotropic", info, xi, zi
+    )
 
     (zpm, zpv) = model.predict(xi, zi, xt)
 

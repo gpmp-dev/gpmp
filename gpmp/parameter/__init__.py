@@ -18,6 +18,7 @@ from .param import (
     make_anisotropic_param,
     param_from_covparam_anisotropic,
     param_from_covparam_anisotropic_noisy,
+    param_from_covparam_sigma2_nu_rho,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
     "make_anisotropic_param",
     "param_from_covparam_anisotropic",
     "param_from_covparam_anisotropic_noisy",
+    "param_from_covparam_sigma2_nu_rho",
 ]

@@ -1,24 +1,30 @@
 Plotting Matérn covariances
 ===========================
 
-This example plots Matérn covariance kernels with half-integer smoothness
-parameters. It is the smallest example in the documentation and shows the shape
-of the kernels used by the interpolation and regression examples.
+These examples plot Matérn covariance kernels as functions of scaled distance.
+The first script uses half-integer regularities, and the second script uses the
+``nu``-parameterized Matérn kernel for a range of ``nu`` values.
 
 What this example does
 ----------------------
 
-The script builds a one-dimensional grid of scaled distances ``h`` and evaluates
-``gp.kernel.maternp_kernel(p, abs(h))`` for several integer values of ``p``.
-For half-integer Matérn kernels, ``nu = p + 1/2``. Increasing ``p`` produces
-smoother sample paths and a covariance function that is flatter near the
-origin.
+``gpmp_example01_materncov.py`` builds a one-dimensional grid of scaled
+distances ``h`` and evaluates ``gp.kernel.maternp_kernel(p, abs(h))`` for
+several integer values of ``p``. For half-integer Matérn kernels,
+``nu = p + 1/2``.
+
+``gpmp_example30_materncov.py`` uses ``gp.kernel.matern_kernel(nu, abs(h))``
+for non-integer and integer ``nu`` values. This displays the same Matérn family
+without restricting ``nu`` to half-integers.
+
+Increasing ``nu`` produces smoother sample paths and a covariance function that
+is flatter near the origin.
 
 Mathematical description
 ------------------------
 
 The function ``maternp_kernel`` returns the correlation part of a stationary
-Matérn covariance. For :math:`\nu = p + 1/2`, GPmp evaluates
+Matérn covariance for :math:`\nu = p + 1/2`. GPmp evaluates
 
 .. math::
 
@@ -29,6 +35,19 @@ Matérn covariance. For :math:`\nu = p + 1/2`, GPmp evaluates
    \sum_{j=0}^{p}
    \frac{(p+j)!}{j!(p-j)!}
    \left(4\sqrt{\nu}\,h\right)^{p-j}.
+
+The ``nu``-parameterized kernel ``matern_kernel`` evaluates
+
+.. math::
+
+   r_\nu(h)
+   =
+   \frac{2^{1-\nu}}{\Gamma(\nu)}
+   (2\sqrt{\nu}h)^\nu
+   K_\nu(2\sqrt{\nu}h),
+   \qquad r_\nu(0)=1,
+
+where :math:`K_\nu` is the modified Bessel function of the second kind.
 
 The full anisotropic covariance used in later examples has the form
 
@@ -48,20 +67,22 @@ The full anisotropic covariance used in later examples has the form
 Outputs
 -------
 
-All curves are normalized to one at ``h = 0``. The curve with ``p = 0`` is the
-exponential kernel and decays sharply away from the origin. Larger ``p`` values
-produce stronger local smoothness and a slower initial decay. No observations or
-parameter selection are involved.
+All curves are normalized to one at ``h = 0``. The exponential covariance is
+obtained at ``nu = 1/2`` and decays sharply away from the origin. Larger ``nu``
+values produce stronger local smoothness and a slower initial decay. No
+observations or parameter selection are involved.
 
-API points
-----------
+Functions used
+--------------
 
 * ``gp.kernel.maternp_kernel`` evaluates the correlation kernel as a function
-  of scaled distance.
+  of scaled distance for half-integer regularity.
+* ``gp.kernel.matern_kernel`` evaluates the correlation kernel for positive
+  regularity ``nu``.
 * ``gp.plot.Figure`` is a small Matplotlib wrapper used throughout the
   examples.
 * For full covariance matrices with variance and lengthscales, use
-  ``gp.kernel.maternp_covariance`` instead.
+  ``gp.kernel.maternp_covariance`` or ``gp.kernel.matern_covariance``.
 
 .. jupyter-execute::
    :hide-code:
@@ -72,4 +93,20 @@ API points
    _main_dir = os.path.abspath(os.path.join(_this_dir))
    sys.path.append(os.path.join(_main_dir))
 
+Half-integer regularities
+-------------------------
+
 .. jupyter-execute:: ../../../examples/gpmp_example01_materncov.py
+   :hide-code:
+
+General Matérn regularity
+-------------------------
+
+.. jupyter-execute:: ../../../examples/gpmp_example30_materncov.py
+   :hide-code:
+
+Script: ``examples/gpmp_example30_materncov.py``
+
+.. literalinclude:: ../../../examples/gpmp_example30_materncov.py
+   :language: python
+   :linenos:

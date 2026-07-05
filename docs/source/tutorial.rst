@@ -73,7 +73,7 @@ In GPmp, covariance parameters are stored in a vector ``covparam``. The vector
 layout depends on the covariance function. The ``sigma2_rho`` layout is
 ``[log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``. It is used by covariance
 functions parameterized by a variance and anisotropic lengthscales. The
-continuous-Matérn ``sigma2_nu_rho`` layout is
+``matern`` ``sigma2_nu_rho`` layout is
 ``[log(sigma2), log(nu), -log(rho_0), ..., -log(rho_{d-1})]``.
 
 The choice of selection criterion is part of the GP specification.
@@ -297,7 +297,9 @@ prediction-performance metrics:
 
 .. code-block:: python
 
-   gp.modeldiagnosis.diag(model, info, xi, zi)
+   gp.modeldiagnosis.diag(
+       model, "linear_mean_maternp_anisotropic", info, xi, zi
+   )
 
    zloom, zloov, eloo = model.loo(xi, zi)
    gp.modeldiagnosis.perf(

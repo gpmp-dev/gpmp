@@ -43,7 +43,8 @@ large-scale approximate inference is future work.
 
 - **Exact GP interpolation and regression:** zero, parameterized, and
   linear-predictor means, including intrinsic and universal kriging settings.
-- **Covariance functions:** Matérn covariance helpers, anisotropic scaling,
+- **Covariance functions:** Matérn covariances with fixed half-integer
+  regularity (`maternp`) or free regularity (`matern`), anisotropic scaling,
   distance matrices, and user-defined covariance functions.
 - **Parameter selection:** ML, REML, REMAP, user-defined criteria, bounds, and
   SciPy optimizer access.
@@ -132,6 +133,9 @@ official PyTorch installation selector.
 ## Documentation
 
 The documentation is available at <https://gpmp-dev.github.io/gpmp/>.
+It includes examples for 1D and higher-dimensional interpolation, fixed
+half-integer Matérn covariances, selection of the Matérn regularity parameter,
+posterior parameter sampling, and dataloader-based selection.
 
 To build it locally:
 
@@ -199,7 +203,9 @@ model = gp.Model(mean, covariance)
 model, info = gp.kernel.select_parameters_sigma2_rho_with_reml(model, xi, zi, info=True)
 zpm, zpv = model.predict(xi, zi, xt)
 
-gp.modeldiagnosis.diag(model, info, xi, zi)
+gp.modeldiagnosis.diag(
+    model, "linear_mean_maternp_anisotropic", info, xi, zi
+)
 ```
 
 The final line prints parameter-selection diagnostics. The rendered

@@ -90,8 +90,8 @@ restricted likelihood. This may stabilize poorly identified variance or
 lengthscale parameters. Different criteria can lead to different posterior
 uncertainty, even when the posterior mean looks similar.
 
-API points
-----------
+Functions used
+--------------
 
 * ``select_parameters_sigma2_rho_with_reml`` selects parameters by restricted
   likelihood for the ``sigma2_rho`` covariance-parameter convention.

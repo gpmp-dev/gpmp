@@ -13,8 +13,9 @@ The selected examples cover the main GPmp operations:
 
 * :doc:`interpolation_1d` gives the minimal sequence: model construction,
   covariance-parameter selection, prediction, and plotting.
-* :doc:`interpolation_2d` and :doc:`interpolation_nd` show the same operations
-  when the input dimension is larger than one.
+* :doc:`interpolation_2d`, :doc:`interpolation_nd`, and
+  :doc:`interpolation_nd_matern` show the same operations when the input
+  dimension is larger than one.
 * :doc:`parameter_selection` compares ML, REML, and REMAP on one data set.
 * :doc:`dataloader` passes observations through ``Dataset`` and ``DataLoader``
   objects during parameter selection.
@@ -45,6 +46,15 @@ vector follows the ``sigma2_rho`` layout
    \left(\log(\sigma^2), -\log(\rho_0), \ldots,
    -\log(\rho_{d-1})\right).
 
+The ``matern`` example uses the ``sigma2_nu_rho`` layout
+
+.. math::
+
+   \theta
+   =
+   \left(\log(\sigma^2), \log(\nu), -\log(\rho_0), \ldots,
+   -\log(\rho_{d-1})\right).
+
 The covariance kernel is written with a lowercase symbol
 :math:`k_\theta`. Covariance matrices and blocks are written with uppercase
 symbols. For example, :math:`K_{ii}` is the matrix with entries
@@ -67,7 +77,7 @@ Selected examples
      - What it illustrates
    * - Matérn covariance functions
      - :doc:`materncov`
-     - Compare half-integer Matérn kernels and their smoothness behavior.
+     - Compare half-integer and ``nu``-parameterized Matérn kernels.
    * - 1D interpolation
      - :doc:`interpolation_1d`
      - Build a noise-free GP interpolator, select covariance parameters, and plot the
@@ -80,6 +90,9 @@ Selected examples
      - :doc:`interpolation_nd`
      - Use leave-one-out diagnostics when spatial plotting is no longer
        practical.
+   * - Matérn regularity selection
+     - :doc:`interpolation_nd_matern`
+     - Select the Matérn regularity together with variance and lengthscales.
    * - Custom covariance
      - :doc:`custom_kernel`
      - Define and use a covariance callable with the GPmp model interface.
@@ -124,6 +137,7 @@ and keep plotting in small functions.
    interpolation_1d
    interpolation_2d
    interpolation_nd
+   interpolation_nd_matern
    custom_kernel
    regression_noisy
    sample_paths

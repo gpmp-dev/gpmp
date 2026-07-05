@@ -20,7 +20,7 @@ Use these conventions when calling the API programmatically.
 * Covariance parameters are one-dimensional arrays. The ``sigma2_rho`` layout is
   ``covparam = [log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``.
   It is used by covariance functions parameterized by a variance and
-  anisotropic lengthscales. The continuous-Matérn ``sigma2_nu_rho`` layout adds
+  anisotropic lengthscales. The ``matern`` ``sigma2_nu_rho`` layout adds
   ``log(nu)`` after ``log(sigma2)``.
 * Selection procedures modify ``model.covparam`` and return ``(model, info)``
   when ``info=True``. With ``info=False``, they return ``(model, None)``.

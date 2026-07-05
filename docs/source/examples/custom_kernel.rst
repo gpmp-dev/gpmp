@@ -21,8 +21,8 @@ positive definite covariance and converged parameter selection, the posterior
 mean interpolates the noise-free observations and the uncertainty envelope
 widens where observations are sparse.
 
-API points
-----------
+Functions used
+--------------
 
 * Custom covariance functions should use :mod:`gpmp.num` operations when they
   must work with both NumPy and torch backends.

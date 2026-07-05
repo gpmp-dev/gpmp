@@ -45,8 +45,8 @@ points. The error and posterior standard deviation panels should be read
 together: a well-calibrated model should assign larger uncertainty in regions
 with sparse observations or difficult extrapolation.
 
-API points
-----------
+Functions used
+--------------
 
 * ``gp.misc.designs.ldrandunif`` creates a space-filling observation design.
 * ``gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior`` selects covariance parameters with

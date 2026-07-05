@@ -1,0 +1,104 @@
+Higher-dimensional interpolation with Matérn regularity selection
+=================================================================
+
+This example is the ``matern`` counterpart of :doc:`interpolation_nd`. It uses
+``gp.kernel.matern_covariance`` and selects ``nu`` together with the variance
+and lengthscales.
+
+What this example does
+----------------------
+
+The script builds the same type of high-dimensional interpolation workflow as
+``gpmp_example04_nd.py``:
+
+* choose a benchmark function and generate observation and test points,
+* build a GP model with a constant mean basis,
+* select covariance parameters by REML,
+* predict independent test points,
+* compute leave-one-out predictions,
+* inspect one-dimensional prediction cross sections.
+
+The difference is that this example uses a Matérn covariance with continuous
+regularity ``nu`` and selects ``nu`` together with the variance and
+lengthscales. The covariance parameter vector is therefore
+
+.. math::
+
+   \theta = \mathrm{covparam}
+   =
+   \left(
+   \log(\sigma^2),
+   \log(\nu),
+   -\log(\rho_0), \ldots, -\log(\rho_{d-1})
+   \right).
+
+Mathematical description
+------------------------
+
+The model is
+
+.. math::
+
+   Z(x)=p(x)^\top\beta+Z_0(x),
+   \qquad
+   Z_0 \sim \mathcal{GP}(0, k_\theta),
+
+with a constant mean basis. The covariance is anisotropic Matérn with selected
+regularity ``nu``:
+
+.. math::
+
+   k_\theta(x,x')
+   =
+   \sigma^2 r_\nu\left(
+       \left\|
+       \left(
+       (x_0-x'_0)/\rho_0,\ldots,
+       (x_{d-1}-x'_{d-1})/\rho_{d-1}
+       \right)
+       \right\|_2
+   \right).
+
+The scalar correlation function is
+
+.. math::
+
+   r_\nu(h)
+   =
+   \frac{2^{1-\nu}}{\Gamma(\nu)}
+   (2\sqrt{\nu}h)^\nu
+   K_\nu(2\sqrt{\nu}h),
+   \qquad r_\nu(0)=1.
+
+Outputs
+-------
+
+The diagnosis table prints the values of the parameters values,
+including the value for ``nu``.
+
+Note that the call to ``gp.modeldiagnosis.diag`` passes
+``"linear_mean_matern_anisotropic"`` as ``model_type``.
+
+The prediction scatter plot, LOO plot, and cross sections have the same
+interpretation as in :doc:`interpolation_nd`.
+
+Functions and conventions
+-------------------------
+
+* ``gp.kernel.matern_covariance`` evaluates the Matérn covariance with
+  ``nu`` as a covariance parameter.
+* ``gp.kernel.select_parameters_sigma2_nu_rho_with_reml`` selects
+  ``[log(sigma2), log(nu), -log(rho_0), ...]`` by REML.
+* ``gpmp.parameter.param_from_covparam_sigma2_nu_rho`` is the parameter-display
+  helper used by model diagnosis for this covariance convention.
+* ``"linear_mean_matern_anisotropic"`` tells diagnosis to use the
+  ``sigma2_nu_rho`` display convention.
+
+.. jupyter-execute:: ../../../examples/gpmp_example31_nd_matern.py
+   :hide-code:
+
+Script: ``examples/gpmp_example31_nd_matern.py``
+
+.. literalinclude:: ../../../examples/gpmp_example31_nd_matern.py
+   :language: python
+   :linenos:

@@ -20,7 +20,9 @@ convert to NumPy internally where required by tabular display or Matplotlib.
 Main diagnostics
 ----------------
 
-``diag(model, info, xi, zi)`` prints a model report. ``perf`` prints
+``diag(model, model_type, info, xi, zi)`` prints a model report. The
+``model_type`` argument is required unless a ``Param`` object is passed
+explicitly. ``perf`` prints
 prediction-performance metrics. ``selection_criterion_statistics`` and
 ``selection_criterion_statistics_fast`` summarize one-dimensional criterion
 cross sections around selected covariance parameters.

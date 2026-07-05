@@ -1,5 +1,6 @@
 import math
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -290,6 +291,28 @@ class TestMatern(unittest.TestCase):
 
         d = x.shape[1]
         self.assertEqual(info["covparam0"].shape, (d + 2,))
+
+    def test_diagnosis_requires_model_type_or_param_obj(self):
+        _, _, param = _sample_inputs()
+        model = gp.Model(_constant_mean, _matern32_covariance)
+        model.covparam = param
+        info = SimpleNamespace(
+            success=True,
+            best_value_returned=True,
+            nfev=1,
+            total_time=0.0,
+            initial_params=param,
+            fun=0.0,
+            bounds=None,
+            selection_criterion=lambda _p: (_ for _ in ()).throw(
+                RuntimeError("criterion should not be called")
+            ),
+        )
+
+        with self.assertRaisesRegex(ValueError, "model_type or param_obj"):
+            gp.modeldiagnosis.modeldiagnosis_init(model, None, info)
+        with self.assertRaisesRegex(ValueError, "Unknown model type"):
+            gp.modeldiagnosis.modeldiagnosis_init(model, "unknown", info)
 
     def test_old_selection_names_are_not_exported(self):
         old_names = [

@@ -1,31 +1,33 @@
-"""
-Prediction of some classical test functions in dimension > 2
+"""Higher-dimensional interpolation with Matérn regularity selection.
 
-An anisotropic Matern covariance function is used for the Gaussian
-Process (GP) prior. The parameters of this covariance function
-(variance and ranges) are estimated using the Restricted Maximum
-A Posteriori (ReMAP).
+This example mirrors ``gpmp_example04_nd.py`` but uses
+``gp.kernel.matern_covariance`` instead of the fixed-regularity
+``gp.kernel.maternp_covariance``. The covariance parameter vector is
 
-This script uses a DataLoader object to structure the input dataset
-into fixed-size batches for parameter estimation.
+    [log(sigma2), log(nu), -log(rho_0), ..., -log(rho_{d-1})],
+
+so the Matérn regularity ``nu`` is selected together with the variance and
+lengthscales.
 
 ----
 Author: Emmanuel Vazquez <emmanuel.vazquez@centralesupelec.fr>
 Copyright (c) 2022-2026, CentraleSupelec
 License: GPLv3 (see LICENSE)
 """
-import gpmp.num as gnp
-import gpmp as gp
-from gpmp.dataloader import Dataset, DataLoader
+
 import matplotlib.pyplot as plt
 
+import gpmp as gp
+import gpmp.num as gnp
 
-def choose_test_case(problem, ni=2000):
+
+def choose_test_case(problem):
     if problem == 1:
         problem_name = "Hartmann4"
         f = gp.misc.testfunctions.hartmann4
         dim = 4
         box = [[0.0] * 4, [1.0] * 4]
+        ni = 80
         xi = gp.misc.designs.ldrandunif(dim, ni, box)
         nt = 1000
         xt = gp.misc.designs.ldrandunif(dim, nt, box)
@@ -35,6 +37,7 @@ def choose_test_case(problem, ni=2000):
         f = gp.misc.testfunctions.hartmann6
         dim = 6
         box = [[0.0] * 6, [1.0] * 6]
+        ni = 200
         xi = gp.misc.designs.ldrandunif(dim, ni, box)
         nt = 1000
         xt = gp.misc.designs.ldrandunif(dim, nt, box)
@@ -47,6 +50,7 @@ def choose_test_case(problem, ni=2000):
             [0.05, 100.0, 63070.0, 990.0, 63.1, 700.0, 1120.0, 9855.0],
             [0.15, 50000.0, 115600.0, 1110.0, 116.0, 820.0, 1680.0, 12045.0],
         ]
+        ni = 30
         xi = gp.misc.designs.maximinldlhs(dim, ni, box)
         nt = 1000
         xt = gp.misc.designs.ldrandunif(dim, nt, box)
@@ -56,7 +60,18 @@ def choose_test_case(problem, ni=2000):
         f = gp.misc.testfunctions.detpep8d
         dim = 8
         box = [[0.0] * 8, [1.0] * 8]
+        ni = 60
         xi = gp.misc.designs.maximinldlhs(dim, ni, box)
+        nt = 1000
+        xt = gp.misc.designs.ldrandunif(dim, nt, box)
+
+    elif problem == 5:
+        problem_name = "Ishigami"
+        f = gp.misc.testfunctions.ishigami
+        dim = 3
+        box = [[-gnp.pi] * 3, [gnp.pi] * 3]
+        ni = 80
+        xi = gp.misc.designs.ldrandunif(dim, ni, box)
         nt = 1000
         xt = gp.misc.designs.ldrandunif(dim, nt, box)
 
@@ -65,11 +80,6 @@ def choose_test_case(problem, ni=2000):
 
 def constant_mean(x, param):
     return gnp.ones((x.shape[0], 1))
-
-
-def kernel(x, y, covparam, pairwise=False):
-    p = 10
-    return gp.kernel.maternp_covariance(x, y, p, covparam, pairwise)
 
 
 def visualize_predictions(problem_name, zt, zpm):
@@ -84,45 +94,34 @@ def visualize_predictions(problem_name, zt, zpm):
 
 
 def main():
-    problem = 2
-    problem_name, f, dim, box, ni, xi, nt, xt = choose_test_case(problem, ni=1000)
+    problem = 1
+    problem_name, f, dim, box, ni, xi, nt, xt = choose_test_case(problem)
 
     zi = f(xi)
     zt = f(xt)
-    dataset = Dataset(xi, zi)
-    loader = DataLoader(dataset, batch_size=200, shuffle=False)
 
-    model = gp.core.Model(constant_mean, kernel)
-
-    model, info = (
-        gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
-            model, dataloader=loader, info=True
-        )
+    model = gp.Model(constant_mean, gp.kernel.matern_covariance)
+    model, info = gp.kernel.select_parameters_sigma2_nu_rho_with_reml(
+        model, xi, zi, info=True
+    )
+    gp.modeldiagnosis.diag(
+        model,
+        "linear_mean_matern_anisotropic",
+        info,
+        xi,
+        zi,
     )
 
-    gp.modeldiagnosis.diag(model, info, xi, zi)
-
-    gp.modeldiagnosis.plot_selection_criterion_crosssections(
-        info=info,
-        selection_criterion=info.selection_criterion_nograd,
-        covparam=None,
-        n_points=100,
-        param_names=None,
-        criterion_name="selection criterion",
-        criterion_name_full="Cross sections for negative log restricted likelihood",
-        ind=[0, 1, 2],
-        ind_pooled=None,
-        param_box=None,
-        param_box_pooled=None,
-        delta=5.0,
-    )
-    
     (zpm, zpv) = model.predict(xi, zi, xt)
 
     visualize_predictions(problem_name, zt, zpm)
 
     zloom, zloov, eloo = model.loo(xi, zi)
     gp.plot.plot_loo(zi, zloom, zloov)
+
+    gp.plot.crosssections(
+        model, xi, zi, box, ind_i=[0, 1], ind_dim=list(range(dim))
+    )
 
     gp.modeldiagnosis.perf(
         model,

@@ -11,9 +11,11 @@ from examples import (
     gpmp_example20_1d_interpolation_variation_remap,
     gpmp_example21_1d_interpolation_variation_reml,
     gpmp_example22_1d_interpolation_variation_ml,
-    gpmp_example30_dataloader
-    )
-    
+    gpmp_example30_materncov,
+    gpmp_example31_nd_matern,
+    gpmp_example40_dataloader,
+)
+
 
 class TestExamples(unittest.TestCase):
     def test_01(self):
@@ -42,7 +44,7 @@ class TestExamples(unittest.TestCase):
 
     def test_20(self):
         gpmp_example20_1d_interpolation_variation_remap.main()
-        
+
     def test_21(self):
         gpmp_example21_1d_interpolation_variation_reml.main()
 
@@ -50,7 +52,14 @@ class TestExamples(unittest.TestCase):
         gpmp_example22_1d_interpolation_variation_ml.main()
 
     def test_30(self):
-        gpmp_example30_dataloader.main()
+        gpmp_example30_materncov.main()
+
+    def test_31(self):
+        gpmp_example31_nd_matern.main()
+
+    def test_40(self):
+        gpmp_example40_dataloader.main()
+
 
 if __name__ == "__main__":
     unittest.main()

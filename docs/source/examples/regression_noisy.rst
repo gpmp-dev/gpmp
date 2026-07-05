@@ -49,8 +49,8 @@ data-generating variable. Compared with the noise-free examples, uncertainty
 remains nonzero at observation locations because the observations are imperfect
 measurements.
 
-API points
-----------
+Functions used
+--------------
 
 * Noisy-observation models are usually implemented by writing a covariance
   function that adds a nugget or input-dependent noise term.

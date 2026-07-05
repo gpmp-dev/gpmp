@@ -97,8 +97,8 @@ posterior mean, and the posterior uncertainty envelope. Because the observations
 are treated as noise-free, the posterior mean interpolates the observed values.
 The uncertainty is small near observations and larger away from them.
 
-API points
-----------
+Functions used
+--------------
 
 * Use :class:`gpmp.core.Model` or ``gp.Model`` to assemble a mean function and
   a covariance function.

@@ -20,7 +20,8 @@ Features
   parameter-selection criteria.
 * Posterior parameter sampling with MH, NUTS, and SMC samplers.
 * Leave-one-out diagnostics, model reports, and selection-criterion plots.
-* Conditional sample paths and utilities for Matérn covariance functions.
+* Conditional sample paths and Matérn covariance functions, including fixed
+  half-integer regularity and selection of the Matérn regularity parameter.
 
 Positioning
 -----------
@@ -60,8 +61,8 @@ Documentation contents
 
 * :doc:`tutorial` builds and diagnoses a Hartmann4 interpolation model.
 * :doc:`examples/index` contains rendered scripts for interpolation,
-  regression, parameter selection, posterior sampling, sample paths, and
-  dataloader-based selection.
+  regression, Matérn covariance functions, Matérn regularity selection,
+  posterior sampling, sample paths, and dataloader-based selection.
 * :doc:`gpmp` documents the public API, including backend objects, core models,
   kernels, parameter objects, diagnostics, samplers, optional dataloaders,
   plotting functions, designs, and test functions.

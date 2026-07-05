@@ -29,6 +29,7 @@ import gpmp.num as gnp
 from gpmp.parameter import (
     param_from_covparam_anisotropic,
     param_from_covparam_anisotropic_noisy,
+    param_from_covparam_sigma2_nu_rho,
 )
 
 from .utils import describe_array, pretty_print_dictionnary
@@ -36,9 +37,9 @@ from .utils import describe_array, pretty_print_dictionnary
 
 def modeldiagnosis_init(
     model: Any,
+    model_type: Optional[str],
     info: Any,
     *,
-    model_type: str = "linear_mean_matern_anisotropic",
     param_obj: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
@@ -51,6 +52,13 @@ def modeldiagnosis_init(
 
         - ``covparam``
         - ``meanparam`` (optional)
+    model_type : str, optional
+        Required when ``param_obj`` is not provided. This argument is not
+        inferred from ``model.covariance``. Supported values:
+
+        - ``"linear_mean_maternp_anisotropic"``
+        - ``"linear_mean_matern_anisotropic"``
+        - ``"linear_mean_maternp_anisotropic_noisy"``
     info : object
         Must expose these attributes:
 
@@ -67,11 +75,6 @@ def modeldiagnosis_init(
         - ``bounds`` : array-like, shape ``(n_total_params, 2)``.
           Bounds in optimizer parameter space, ordered as
           ``[meanparam, covparam]``.
-    model_type : str, optional
-        Used only when param_obj is not provided. Supported values:
-
-        - ``"linear_mean_matern_anisotropic"``
-        - ``"linear_mean_matern_anisotropic_noisy"``
     param_obj : Param, optional
         If provided, this Param is used directly. If info.bounds is present, bounds
         are still projected onto the covariance part of this Param when possible.
@@ -96,6 +99,23 @@ def modeldiagnosis_init(
         "loo": {},
         "data": {},
     }
+
+    if param_obj is None and model_type is None:
+        raise ValueError("model_type or param_obj must be provided.")
+
+    if param_obj is None:
+        covparam = gnp.asarray(model.covparam)
+        builders = {
+            "linear_mean_maternp_anisotropic": param_from_covparam_anisotropic,
+            "linear_mean_matern_anisotropic": param_from_covparam_sigma2_nu_rho,
+            "linear_mean_maternp_anisotropic_noisy": (
+                param_from_covparam_anisotropic_noisy
+            ),
+        }
+        builder = builders.get(model_type)
+        if builder is None:
+            raise ValueError(f"Unknown model type: {model_type}")
+        param_obj = builder(covparam, None, None, name_prefix="")
 
     md["param_selection"] = {
         "cvg_reached": info.success,
@@ -139,17 +159,6 @@ def modeldiagnosis_init(
                 pobj.bounds[dst_idx] = (float(lo), float(hi))
         return pobj
 
-    if param_obj is None:
-        covparam = gnp.asarray(model.covparam)
-        builders = {
-            "linear_mean_matern_anisotropic": param_from_covparam_anisotropic,
-            "linear_mean_matern_anisotropic_noisy": param_from_covparam_anisotropic_noisy,
-        }
-        builder = builders.get(model_type)
-        if builder is None:
-            raise ValueError(f"Unknown model type: {model_type}")
-        param_obj = builder(covparam, None, None, name_prefix="")
-
     bounds_arr = getattr(info, "bounds", None)
     if bounds_arr is not None:
         if getattr(model, "meanparam", None) is None:
@@ -173,9 +182,7 @@ def modeldiagnosis_init(
     return md
 
 
-def model_diagnosis_disp(
-    md: Dict[str, Any], xi: Any, zi: Any, *, model_type: str = "linear_mean_matern_anisotropic"
-) -> None:
+def model_diagnosis_disp(md: Dict[str, Any], xi: Any, zi: Any) -> None:
     """
     Print a diagnosis report.
 
@@ -187,11 +194,7 @@ def model_diagnosis_disp(
         Inputs, shape (n, d).
     zi : array-like
         Targets, shape (n,) or (n, p).
-    model_type : str, optional
-        Unused. Kept for backward compatibility with the former monolithic module.
     """
-    _ = model_type  # intentionally unused
-
     xi = gnp.asarray(xi)
     zi = gnp.asarray(zi)
 
@@ -223,11 +226,11 @@ def model_diagnosis_disp(
 
 def diag(
     model: Any,
+    model_type: Optional[str],
     info_select_parameters: Any,
     xi: Any,
     zi: Any,
     *,
-    model_type: str = "linear_mean_matern_anisotropic",
     param_obj: Optional[Any] = None,
 ) -> None:
     """
@@ -237,22 +240,26 @@ def diag(
     ----------
     model : object
         GP model.
+    model_type : str, optional
+        Required when ``param_obj`` is not provided. Use
+        ``"linear_mean_maternp_anisotropic"`` for fixed-regularity Matérn
+        covariance parameters ``[log(sigma2), -log(rho_0), ...]`` and
+        ``"linear_mean_matern_anisotropic"`` for ``matern`` covariance
+        parameters ``[log(sigma2), log(nu), -log(rho_0), ...]``.
     info_select_parameters : object
         Selection/optimization info passed to modeldiagnosis_init.
     xi, zi : array-like
         Observation data.
-    model_type : str, optional
-        Passed to modeldiagnosis_init when param_obj is not provided.
     param_obj : Param, optional
         If provided, use this Param directly.
     """
     md = modeldiagnosis_init(
         model,
+        model_type,
         info_select_parameters,
-        model_type=model_type,
         param_obj=param_obj,
     )
-    model_diagnosis_disp(md, xi, zi, model_type=model_type)
+    model_diagnosis_disp(md, xi, zi)
 
 
 __all__ = ["modeldiagnosis_init", "model_diagnosis_disp", "diag"]

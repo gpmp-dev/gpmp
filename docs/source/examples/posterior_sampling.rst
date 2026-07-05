@@ -178,8 +178,8 @@ diagonal panels show marginal distributions. The off-diagonal panel shows the
 two-dimensional sample density. The dark-gold marker and lines show the REMAP
 estimate used to initialize the posterior exploration.
 
-API points
-----------
+Functions used
+--------------
 
 * ``select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior`` selects
   a regularized covariance vector and defines criterion callables in ``info``.

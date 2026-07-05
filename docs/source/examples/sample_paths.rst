@@ -42,8 +42,8 @@ observations, paths spread according to posterior uncertainty. The posterior
 mean and uncertainty envelope summarize the conditional distribution, while the
 sample paths show possible function realizations.
 
-API points
-----------
+Functions used
+--------------
 
 * Conditional sample paths use the same covariance function as prediction.
 * Use sample paths when an algorithm needs random functions, beyond pointwise

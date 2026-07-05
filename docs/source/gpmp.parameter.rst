@@ -27,6 +27,11 @@ For the ``sigma2_rho`` layout,
 ``covparam = [log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]`` and attaches
 display names ``sigma2``, ``rho_0``, ...
 
+For the ``matern`` ``sigma2_nu_rho`` layout,
+``param_from_covparam_sigma2_nu_rho(covparam)`` interprets
+``covparam = [log(sigma2), log(nu), -log(rho_0), ..., -log(rho_{d-1})]`` and
+attaches display names ``sigma2``, ``nu``, ``rho_0``, ...
+
 Access patterns
 ---------------
 

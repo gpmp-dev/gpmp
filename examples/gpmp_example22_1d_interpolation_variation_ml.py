@@ -110,7 +110,9 @@ def main():
     info["covparam"] = param_ml[1:]
     info["selection_criterion"] = nll
 
-    gp.modeldiagnosis.diag(model, info, xi, zi)
+    gp.modeldiagnosis.diag(
+        model, "linear_mean_maternp_anisotropic", info, xi, zi
+    )
 
     # Prediction
     zpm, zpv = model.predict(xi, zi, xt)

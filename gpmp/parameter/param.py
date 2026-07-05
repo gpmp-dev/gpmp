@@ -361,6 +361,48 @@ def param_from_covparam_anisotropic(
     )
 
 
+def param_from_covparam_sigma2_nu_rho(
+    covparam: Union[List[float], gnp.ndarray],
+    logsigma2_bounds: Optional[Tuple[float, float]] = None,
+    lognu_bounds: Optional[Tuple[float, float]] = None,
+    loginvrho_bounds: Optional[Tuple[float, float]] = None,
+    name_prefix: str = "",
+) -> Param:
+    """Build a Param object for ``sigma2_nu_rho`` covariance parameters.
+
+    The covariance-parameter convention is
+    ``[log(sigma2), log(nu), -log(rho_0), ..., -log(rho_{d-1})]``.
+    This convention is used by ``gp.kernel.matern_covariance``.
+    """
+    covparam = gnp.asarray(covparam)
+    d = len(covparam) - 2
+    if d < 1:
+        raise ValueError(
+            "covparam must contain log(sigma2), log(nu), and at least one rho."
+        )
+
+    names = [f"{name_prefix}sigma2", f"{name_prefix}nu"] + [
+        f"{name_prefix}rho_{i}" for i in range(d)
+    ]
+    paths = (
+        [["covparam", "variance"]]
+        + [["covparam", "regularity"]]
+        + [["covparam", "lengthscale"]] * d
+    )
+    normalizations = [Normalization.LOG, Normalization.LOG] + [
+        Normalization.LOG_INV
+    ] * d
+    bounds = [logsigma2_bounds, lognu_bounds] + [loginvrho_bounds] * d
+
+    return Param(
+        values=covparam,
+        paths=paths,
+        normalizations=normalizations,
+        names=names,
+        bounds=bounds,
+    )
+
+
 def param_from_covparam_anisotropic_noisy(
     covparam: Union[List[float], gnp.ndarray],
     logsigma2_bounds: Optional[Tuple[float, float]] = None,

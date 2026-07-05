@@ -48,8 +48,8 @@ conditional paths and posterior simulations. Because the observations are noisy,
 conditional paths are not required to pass exactly through observation values.
 Instead, they remain statistically compatible with the noise model.
 
-API points
-----------
+Functions used
+--------------
 
 * Heteroscedastic noise is represented through the covariance construction.
 * Conditional simulation remains a GP conditioning problem once the covariance

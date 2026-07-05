@@ -166,7 +166,7 @@ info["covparam"] = covparam_reml
 info["selection_criterion"] = nlrl
 
 gp.modeldiagnosis.diag(
-    model, info, xi, zi, model_type="linear_mean_matern_anisotropic_noisy"
+    model, "linear_mean_maternp_anisotropic_noisy", info, xi, zi
 )
 
 (zpm, zpv) = model.predict(xi, zi, xt)

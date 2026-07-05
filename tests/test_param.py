@@ -1,5 +1,5 @@
 import gpmp.num as gnp
-from gpmp.parameter import Param, Normalization
+from gpmp.parameter import Param, Normalization, param_from_covparam_sigma2_nu_rho
 
 def test_basic_construction():
     p = Param(
@@ -77,6 +77,26 @@ def test_set_from_unnormalized():
     assert gnp.allclose(gnp.exp(-p.values[1]), gnp.asarray(0.5))
 
 
+def test_param_from_covparam_sigma2_nu_rho():
+    covparam = gnp.asarray([0.0, gnp.log(1.5), -gnp.log(0.2), -gnp.log(0.3)])
+
+    p = param_from_covparam_sigma2_nu_rho(covparam)
+
+    assert p.names == ["sigma2", "nu", "rho_0", "rho_1"]
+    assert p.paths == [
+        ["covparam", "variance"],
+        ["covparam", "regularity"],
+        ["covparam", "lengthscale"],
+        ["covparam", "lengthscale"],
+    ]
+    assert p.normalizations == [
+        Normalization.LOG,
+        Normalization.LOG,
+        Normalization.LOG_INV,
+        Normalization.LOG_INV,
+    ]
+    assert gnp.allclose(p.denormalized_values, gnp.asarray([1.0, 1.5, 0.2, 0.3]))
+
 
 def test_tree_queries():
     p = Param(
@@ -124,6 +144,7 @@ def run_all():
     test_path_get_set()
     test_concat_and_slice()
     test_set_from_unnormalized()
+    test_param_from_covparam_sigma2_nu_rho()
     test_tree_queries()
     print("All tests passed.")
 

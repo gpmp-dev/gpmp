@@ -69,8 +69,8 @@ coordinates except one and plots the posterior mean and intervals along that
 coordinate. Black points are projected observations. The red point is the
 observation used as the cross-section anchor.
 
-API points
-----------
+Functions used
+--------------
 
 * ``model.loo(xi, zi)`` returns LOO means, variances, and errors.
 * ``gp.plot.plot_loo`` plots LOO diagnostics for high-dimensional

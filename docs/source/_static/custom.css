@@ -14,3 +14,13 @@
   height: 1.5rem;
   width: 1.5rem;
 }
+
+.jupyter_container .output.stream.highlight-none .highlight {
+  background: var(--color-background-secondary);
+  color: var(--color-foreground-primary);
+}
+
+.jupyter_container .output.stream.highlight-none .highlight pre {
+  background: transparent;
+  color: inherit;
+}
