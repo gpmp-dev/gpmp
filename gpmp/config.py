@@ -12,7 +12,7 @@ This module defines a process-wide configuration object for GPmp.
 Responsibilities
 ----------------
 - Store runtime configuration (backend, dtype, device, seed, caches, logger).
-- Detect and initialize the numerical backend before importing gpmp.num.
+- Detect and initialize the numerical backend before gpmp.num is loaded.
 - Expose a small API to query/update configuration values.
 
 Backend selection
@@ -29,14 +29,14 @@ Dtype handling
 GPmp is configured to use float64 only.
 
 The portable dtype specification is stored in GPMP_DTYPE and in
-`config.dtype`. It must resolve to 'float64'. The backend-native dtype
+`config.dtype`. It must resolve to 'float64'. The backend-specific dtype
 object is resolved inside gpmp.num at import time and stored in
 `config.dtype_resolved`.
 
 Notes
 -----
-- Functions that change backend or dtype must be called before importing gpmp.num
-  to take effect for that process.
+- Functions that change backend or dtype must be called before gpmp.num is
+  loaded to take effect for that process.
 """
 
 import os
@@ -100,7 +100,7 @@ class _GPMPConfig:
         env_dtype = os.environ.get("GPMP_DTYPE", "float64")
         self.dtype = _normalize_dtype_spec(env_dtype)
 
-        # Backend-native dtype object resolved at gpmp.num import time.
+        # Backend-specific dtype object resolved at gpmp.num import time.
         self.dtype_resolved = None
 
         self.device = "cpu"
@@ -197,7 +197,7 @@ def init_backend():
 
 
 def set_backend(backend: str):
-    """Force a backend ('numpy'|'torch') before importing gpmp.num."""
+    """Set the backend value before ``gpmp.num`` is loaded."""
     backend = _normalize_backend_spec(backend)
     _config.backend = backend
     os.environ["GPMP_BACKEND"] = backend
@@ -212,7 +212,7 @@ def set_dtype(dtype):
     """
     Set portable dtype spec (float64 only).
 
-    Must be called before importing gpmp.num to take effect for that process.
+    Must be called before ``gpmp.num`` is loaded to take effect.
     """
     spec = _normalize_dtype_spec(dtype)
     _config.dtype = spec

@@ -1,63 +1,106 @@
 gpmp.kernel module
 ==================
 
-The ``kernel`` package contains covariance functions, covariance-parameter
-initial guesses, likelihood and posterior objective functions, and
-parameter-selection wrappers. These routines operate on backend-native
-:mod:`gpmp.num` arrays and on :class:`gpmp.core.Model` instances.
+The ``gpmp.kernel`` package provides the components used to define and select
+covariance parameters for :class:`gpmp.core.Model`. The core model stores mean
+and covariance callables, then evaluates prediction, likelihood, leave-one-out,
+and sample-path computations. The kernel package supplies covariance functions,
+covariance-parameter initialization procedures, parameter-selection methods,
+empirical bounds, and prior terms.
 
-The conventions below apply across the package. The detailed API is split into
-pages for covariance helpers, parameter selection, and prior terms.
+Kernel functions operate on :mod:`gpmp.num` backend objects. They do not require
+:mod:`gpmp.parameter` objects. ``gpmp.parameter`` can be used separately to
+inspect or display parameter vectors.
 
-Covariance parameter convention
--------------------------------
+Mathematical contract
+---------------------
 
-For anisotropic Matérn covariances, GPmp uses the vector
+For observations at points :math:`x_1,\ldots,x_n`, GPmp uses the decomposition
 
-``covparam = [log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``.
+.. math::
+
+   Z(x) = m(x) + Z_0(x),
+   \qquad
+   \operatorname{Cov}(Z_0(x), Z_0(y)) = k_\theta(x, y).
+
+The :class:`gpmp.core.Model` object stores the mean callable :math:`m`, the
+covariance callable :math:`k_\theta`, and their parameter vectors. It performs
+likelihood, prediction, leave-one-out, and sample-path computations for fixed
+parameter values. The ``gpmp.kernel`` package supplies covariance functions,
+initialization rules, selection objectives, SciPy-based selection methods, and
+prior terms used to choose :math:`\theta`.
+
+Covariance-parameter conventions
+--------------------------------
+
+GPmp uses named covariance-parameter conventions. These names appear in the
+parameter-selection methods and in the initialization procedures.
+
+``sigma2_rho``
+    The covariance parameter vector is
+
+    ``covparam = [log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``.
+
+    This convention is used by anisotropic covariance functions parameterized by
+    a variance and one lengthscale per coordinate, including fixed-regularity
+    Matérn covariance functions and the squared-exponential covariance.
+
+``sigma2_nu_rho``
+    The covariance parameter vector is
+
+    ``covparam = [log(sigma2), log(nu), -log(rho_0), ..., -log(rho_{d-1})]``.
+
+    This convention is used by ``matern_covariance``, where ``nu`` is the
+    Matérn regularity.
 
 Here ``sigma2`` is the process variance and ``rho_j`` is the lengthscale in
-coordinate ``j``. The sign convention is intentional: internally the
-lengthscale coordinates are stored as ``loginvrho_j = -log(rho_j)``. Larger
-``loginvrho_j`` therefore means a shorter lengthscale.
+coordinate ``j``. The stored lengthscale component is ``-log(rho_j)``. Some
+function arguments call this quantity ``loginvrho_j``.
 
 Data-source contract
 --------------------
 
-Parameter-selection functions accept either explicit arrays ``xi, zi`` or a
-``dataloader``. Do not pass both. If arrays are used, ``xi`` has shape
-``(n, d)`` and ``zi`` has shape ``(n,)`` or ``(n, 1)``. Arrays are converted
-with ``gpmp.num.asarray`` internally when needed, and returned parameters are
-backend-native objects.
+The standard path is to pass explicit arrays ``xi`` and ``zi``. In that case,
+``xi`` has shape ``(n, d)`` and ``zi`` has shape ``(n,)`` or ``(n, 1)``. Some
+initialization and selection functions also accept a ``dataloader`` instead of
+``xi`` and ``zi``. Do not pass both arrays and a dataloader. Dataloaders are
+documented in :doc:`gpmp.dataloader`.
+
+Returned parameters use the active :mod:`gpmp.num` backend. Convert explicitly
+only when external code requires a NumPy array or Python scalar.
 
 Parameter-selection contract
 ----------------------------
 
-Use ``select_*`` functions when passing an explicit initial covariance vector.
-Use ``update_*`` functions when the current ``model.covparam`` should be used
-as the optimizer start when available.
+``select_*`` functions run an optimizer and update the model parameters. They
+use an explicit initial vector when one is provided, otherwise they compute an
+initial vector from the corresponding initialization procedure.
 
-All selection helpers return ``(model, info_ret)``. If ``info=False``,
+``update_*`` functions also run an optimizer and update the model parameters,
+but they use the current ``model.covparam`` as the optimizer start when it is
+available.
+
+Selection functions return ``(model, info_ret)``. If ``info=False``,
 ``info_ret`` is ``None``. If ``info=True``, ``info_ret`` contains the selected
-``covparam``, optimizer status, objective history, and callable criteria
-``selection_criterion`` and ``selection_criterion_nograd``.
-
-If a custom selection criterion is used, it must accept backend-native
-``gpmp.num`` objects and return a scalar backend object or Python scalar.
+``covparam``, optimizer status, objective history, and callable criteria such
+as ``selection_criterion`` and ``selection_criterion_nograd``.
 
 API pages
 ---------
 
-* :doc:`gpmp.kernel.covariance` documents Matérn and exponential covariance
-  helpers and automatic initial guesses for covariance parameters.
-* :doc:`gpmp.kernel.selection` documents likelihood objectives, gradient
-  wrappers, and ML / REML / REMAP selection procedures.
-* :doc:`gpmp.kernel.priors` documents prior terms and REMAP posterior
-  objective functions.
+* :doc:`gpmp.kernel.covariance` documents correlation kernels and covariance
+  functions.
+* :doc:`gpmp.kernel.initialization` documents initialization procedures for
+  covariance parameters.
+* :doc:`gpmp.kernel.selection` documents likelihood objectives, generic
+  selection wrappers, and named ML / REML / REMAP methods.
+* :doc:`gpmp.kernel.priors` documents prior terms, REMAP posterior objectives,
+  prior defaults, and empirical bounds.
 
 .. toctree::
    :maxdepth: 2
 
    gpmp.kernel.covariance
+   gpmp.kernel.initialization
    gpmp.kernel.selection
    gpmp.kernel.priors

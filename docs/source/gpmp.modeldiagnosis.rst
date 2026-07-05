@@ -14,9 +14,8 @@ Typical inputs
   ``info=True``.
 * ``xi, zi``: observation points and scalar observations.
 
-Inputs can be backend-native :mod:`gpmp.num` objects. Reporting and plotting
-helpers convert to NumPy internally where required by tabular display or
-Matplotlib.
+Inputs can be arrays from :mod:`gpmp.num`. Reporting and plotting functions
+convert to NumPy internally where required by tabular display or Matplotlib.
 
 Main diagnostics
 ----------------

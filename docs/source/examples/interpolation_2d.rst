@@ -10,9 +10,10 @@ What this example does
 
 The script selects a two-dimensional test function, draws observation points,
 defines a GP, and selects covariance parameters with a REMAP criterion.
-The covariance vector follows the convention
-``[log(sigma2), -log(rho_0), -log(rho_1)]``. The selected predictor is evaluated
-on a regular grid to compare the reference function and the GP prediction.
+The fixed-regularity Matérn covariance uses the ``sigma2_rho`` layout
+``[log(sigma2), -log(rho_0), -log(rho_1)]``. The selected predictor is
+evaluated on a regular grid to compare the reference function and the GP
+prediction.
 
 Mathematical description
 ------------------------
@@ -48,7 +49,7 @@ API points
 ----------
 
 * ``gp.misc.designs.ldrandunif`` creates a space-filling observation design.
-* ``gp.kernel.select_parameters_with_remap`` selects covariance parameters with
+* ``gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior`` selects covariance parameters with
   the default REMAP criterion.
 * ``model.predict`` returns posterior means and variances at the grid points.
 * Convert backend arrays with ``gnp.to_np`` before sending them to Matplotlib
@@ -68,7 +69,7 @@ API points
    xi = ex.gp.misc.designs.ldrandunif(dim, ni, box)
    zi = f(xi)
    model = ex.create_model()
-   model, info = ex.gp.kernel.select_parameters_with_remap(model, xi, zi, info=True)
+   model, info = ex.gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
 
    xt_np = ex.gnp.to_np(xt)

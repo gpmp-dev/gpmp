@@ -18,7 +18,7 @@ Features
 * GP interpolation and regression with known or unknown mean functions.
 * Maximum likelihood, restricted maximum likelihood, REMAP, and custom
   parameter-selection criteria.
-* Posterior parameter sampling with MH, NUTS, and SMC helpers.
+* Posterior parameter sampling with MH, NUTS, and SMC samplers.
 * Leave-one-out diagnostics, model reports, and selection-criterion plots.
 * Conditional sample paths and utilities for Matérn covariance functions.
 
@@ -63,8 +63,8 @@ Documentation contents
   regression, parameter selection, posterior sampling, sample paths, and
   dataloader-based selection.
 * :doc:`gpmp` documents the public API, including backend objects, core models,
-  kernels, parameter helpers, diagnostics, samplers, plotting helpers, designs,
-  and test functions.
+  kernels, parameter objects, diagnostics, samplers, optional dataloaders,
+  plotting functions, designs, and test functions.
 * :doc:`references` lists the literature cited by the tutorial and examples.
 
 Related package

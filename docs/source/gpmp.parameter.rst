@@ -1,16 +1,17 @@
 gpmp.parameter module
 =====================
 
-The ``gpmp.parameter`` module provides structured helpers around
+The ``gpmp.parameter`` module provides structured objects around
 covariance-parameter vectors. It assigns names, paths, normalizations, and
 display metadata to parameters, especially in reports and model-container code.
 
-These helpers sit on top of the lower-level GPmp API. The core model and
+These objects sit on top of the lower-level GPmp API. The core model and
 kernel routines remain independent from them: they accept plain arrays for
 covariance parameters and do not require ``Param`` objects.
 
-Use this module when you need a human-readable object for a covariance vector,
-not when calling :mod:`gpmp.core` or :mod:`gpmp.kernel` directly.
+The module is a display and inspection layer for covariance vectors. Direct
+calls to :mod:`gpmp.core` and :mod:`gpmp.kernel` use plain arrays and do not
+require ``Param`` objects.
 
 Normalization convention
 ------------------------
@@ -21,10 +22,10 @@ Normalization convention
 * ``"log"``: stored value is ``log(value)``.
 * ``"log_inv"``: stored value is ``-log(value)``.
 
-For the anisotropic Matérn convention,
+For the ``sigma2_rho`` layout,
 ``param_from_covparam_anisotropic(covparam)`` interprets
 ``covparam = [log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]`` and attaches
-names ``sigma2``, ``rho_0``, ...
+display names ``sigma2``, ``rho_0``, ...
 
 Access patterns
 ---------------

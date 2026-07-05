@@ -16,6 +16,13 @@ REML, and ML procedures. All three procedures optimize a scalar criterion over
 ``covparam`` but differ in how they handle mean parameters and prior
 regularization.
 
+The method names encode the parameter layout, the criterion, and the prior
+terms. In ``select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior``,
+``sigma2_rho`` means
+``[log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``. ``remap`` means restricted
+maximum a posteriori selection. ``logsigma2_logrho_prior`` states which prior
+terms are added to the restricted likelihood.
+
 Mathematical criteria
 ---------------------
 
@@ -86,9 +93,10 @@ uncertainty, even when the posterior mean looks similar.
 API points
 ----------
 
-* ``select_parameters_with_reml`` is the standard restricted-likelihood helper.
-* ``select_parameters_with_remap`` and the more explicit REMAP variants add
-  prior regularization.
+* ``select_parameters_sigma2_rho_with_reml`` selects parameters by restricted
+  likelihood for the ``sigma2_rho`` covariance-parameter convention.
+* ``select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior`` adds prior
+  regularization on ``log(sigma2)`` and ``logrho`` for the same convention.
 * The returned ``info`` object records the selected ``covparam``, optimization
   status, objective history, and criterion callables.
 
@@ -99,7 +107,7 @@ API points
 
    xt, zt, xi, zi = ex.generate_data()
    model = ex.gp.core.Model(ex.constant_mean, ex.kernel)
-   model, info = ex.gp.kernel.select_parameters_with_remap(model, xi, zi, info=True)
+   model, info = ex.gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
    ex.visualize_results(xt, zt, xi, zi, zpm, zpv)
 

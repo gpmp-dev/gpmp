@@ -1,10 +1,10 @@
 gpmp.mcmc module
 ================
 
-The ``mcmc`` module provides posterior covariance-parameter sampling helpers
+The ``mcmc`` module provides posterior covariance-parameter sampling functions
 and lower-level samplers. Samples, particles, and log-probability traces are
-backend-native :mod:`gpmp.num` objects unless a function explicitly documents
-conversion. For GP parameter posterior exploration, prefer the
+stored with the active :mod:`gpmp.num` backend unless a function explicitly
+documents conversion. For GP parameter posterior exploration, prefer the
 ``sample_from_selection_criterion_*`` functions: they consume an optimization
 ``info`` object returned by :mod:`gpmp.kernel` selection functions, or a
 standalone negative log-posterior callable.
@@ -12,7 +12,7 @@ standalone negative log-posterior callable.
 Target convention
 -----------------
 
-The posterior helpers treat the selection criterion ``J(theta)`` as a negative
+The posterior functions treat the selection criterion ``J(theta)`` as a negative
 log-density. The target log-density is ``-J(theta)`` for NUTS and
 ``-J(theta) / temperature`` for tempered MH/SMC. ``sampling_box`` imposes hard
 bounds on the target support. ``init_box`` is only an initialization box.

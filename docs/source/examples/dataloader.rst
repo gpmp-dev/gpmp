@@ -10,7 +10,8 @@ What this example does
 ----------------------
 
 The script creates a test problem, stores observations in a ``Dataset``, wraps
-it with a ``DataLoader``, and calls ``select_parameters_with_remap`` with the
+it with a ``DataLoader``, and calls
+``select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior`` with the
 ``dataloader`` argument. The selected model is then used for prediction and the
 preview plots predicted values against reference values.
 
@@ -45,7 +46,7 @@ observations.
 API points
 ----------
 
-* Selection helpers accept either explicit ``xi, zi`` arrays or a
+* Selection functions accept either explicit ``xi, zi`` arrays or a
   ``dataloader``. Do not pass both.
 * ``DataLoader`` controls batching. The selection criterion still returns a
   scalar objective for optimization.
@@ -63,7 +64,7 @@ API points
    zt = f(xt)
    loader = DataLoader(Dataset(xi, zi), batch_size=100, shuffle=False)
    model = ex.gp.core.Model(ex.constant_mean, ex.kernel)
-   model, info = ex.gp.kernel.select_parameters_with_remap(
+   model, info = ex.gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
        model, dataloader=loader, info=True
    )
    zpm, zpv = model.predict(xi, zi, xt)

@@ -91,7 +91,7 @@ API points
    zi = f(xi)
    zt = f(xt)
    model = ex.gp.Model(ex.constant_mean, ex.kernel)
-   model, info = ex.gp.kernel.select_parameters_with_remap(model, xi, zi, info=True)
+   model, info = ex.gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
 
    zt_np = ex.gnp.to_np(zt).reshape(-1)

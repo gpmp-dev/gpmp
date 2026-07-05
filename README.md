@@ -196,7 +196,7 @@ xi = gp.misc.designs.ldrandunif(1, 6, [[-1.0], [1.0]])
 zi = gp.misc.testfunctions.twobumps(xi)
 
 model = gp.Model(mean, covariance)
-model, info = gp.kernel.select_parameters_with_reml(model, xi, zi, info=True)
+model, info = gp.kernel.select_parameters_sigma2_rho_with_reml(model, xi, zi, info=True)
 zpm, zpv = model.predict(xi, zi, xt)
 
 gp.modeldiagnosis.diag(model, info, xi, zi)

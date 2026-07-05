@@ -6,17 +6,12 @@
 # --------------------------------------------------------------
 
 """
-Core components of the gpmp package.
+Low-level exact GP / kriging computations.
 
-This subpackage contains the core numerical routines for Gaussian
-Process modeling, including kriging predictors, LOO validation,
-likelihood and Fisher information computations, sampling methods,
-and supporting linear algebra utilities.
-
-Public API
-----------
-Model : class
-    Main Gaussian Process model façade combining all core routines.
+The public entry point is :class:`gpmp.core.Model`. It stores mean and
+covariance callables, keeps their parameter vectors explicit, and exposes
+prediction, likelihood, leave-one-out, Fisher-information, and sample-path
+computations.
 """
 
 from .model import Model

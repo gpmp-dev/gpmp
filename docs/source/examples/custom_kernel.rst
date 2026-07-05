@@ -2,7 +2,7 @@ Custom covariance
 =================
 
 This example shows how to define a covariance function outside GPmp's built-in
-Matérn helpers and use it in a one-dimensional interpolation example.
+Matérn functions and use it in a one-dimensional interpolation example.
 
 What this example does
 ----------------------

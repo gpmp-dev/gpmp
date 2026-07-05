@@ -59,7 +59,7 @@ Sampling methods
 ----------------
 
 Metropolis-Hastings
-    The public MH helper uses the lower-level
+    The public MH function uses the lower-level
     :class:`gpmp.mcmc.MetropolisHastings` sampler. It runs several chains in
     parallel. For chain :math:`c`, the default proposal is a Gaussian
     random-walk proposal
@@ -119,7 +119,7 @@ Metropolis-Hastings
     used during burn-in and continues during the sampling phase, with a smaller
     sampling-phase adaptation factor. The lower-level ``MHOptions`` object can
     be used directly when a frozen post-burn-in proposal is preferred. The
-    lower-level covariance helper also supports the common
+    lower-level covariance update also supports the common
     :math:`2.38^2/d` scaling, motivated by optimal-scaling results for
     random-walk Metropolis algorithms on regular high-dimensional targets
     :cite:p:`roberts1997weak`. This scaling is a heuristic for practical GP
@@ -133,7 +133,7 @@ Metropolis-Hastings
 
     The MH object stores the full chain states in ``mh.x``, acceptance
     indicators in ``mh.accept``, and cached log-target values in
-    ``mh.log_target_values``. The helper
+    ``mh.log_target_values``. The function
     :func:`gpmp.mcmc.get_log_target_values` extracts these values, optionally
     after burn-in. GPmp evaluates the log target inside each MH step and reuses
     the cached value of the current state at the next step, because a criterion
@@ -181,7 +181,7 @@ estimate used to initialize the posterior exploration.
 API points
 ----------
 
-* ``select_parameters_with_remap_gaussian_logsigma2_and_logrho_prior`` selects
+* ``select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior`` selects
   a regularized covariance vector and defines criterion callables in ``info``.
 * Posterior samplers in :mod:`gpmp.mcmc` use ``info.selection_criterion_nograd``
   as a negative log density when possible. NUTS requires the differentiable
@@ -202,7 +202,7 @@ API points
    xt, zt, xi, zi = ex.generate_data()
    model = ex.gp.core.Model(ex.constant_mean, ex.kernel)
    model, info = (
-       ex.gp.kernel.select_parameters_with_remap_gaussian_logsigma2_and_logrho_prior(
+       ex.gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
            model, xi, zi, info=True
        )
    )

@@ -35,8 +35,8 @@ The latent process is denoted by :math:`Z`. A typical model is
    Z \sim \mathcal{GP}(m, k_\theta),
 
 where :math:`m` is the mean function and :math:`k_\theta` is the covariance
-kernel. In the Matérn examples, the covariance parameter vector follows the
-convention
+kernel. In the fixed-regularity Matérn examples, the covariance parameter
+vector follows the ``sigma2_rho`` layout
 
 .. math::
 
@@ -114,7 +114,7 @@ Run an example from the repository root, for instance:
 
 When writing new examples, prefer the same structure: define data generation,
 define the model, select covariance parameters, run prediction or diagnostics,
-and keep plotting in small helper functions.
+and keep plotting in small functions.
 
 .. toctree::
    :maxdepth: 2

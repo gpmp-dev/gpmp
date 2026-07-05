@@ -69,10 +69,12 @@ strictly positive-definite covariance function.
 Parameter selection
 -------------------
 
-In GPmp, covariance parameters are stored in a vector ``covparam``. For
-Matérn covariance functions, the first entry is usually
-:math:`\log(\sigma^2)` and the remaining entries are log inverse
-lengthscales, :math:`-\log(\rho_j)`.
+In GPmp, covariance parameters are stored in a vector ``covparam``. The vector
+layout depends on the covariance function. The ``sigma2_rho`` layout is
+``[log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``. It is used by covariance
+functions parameterized by a variance and anisotropic lengthscales. The
+continuous-Matérn ``sigma2_nu_rho`` layout is
+``[log(sigma2), log(nu), -log(rho_0), ..., -log(rho_{d-1})]``.
 
 The choice of selection criterion is part of the GP specification.
 :cite:t:`petit2023parameter` gives an empirical comparison of
@@ -112,8 +114,8 @@ Restricted maximum likelihood
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Restricted maximum likelihood (REML) uses linear contrasts that eliminate the
-unknown mean coefficients. Let :math:`W\in\mathbb{R}^{n\times(n-q)}` have full
-column rank and satisfy
+unknown mean coefficients. Let :math:`W\in\mathbb{R}^{n\times(n-q)}` be an
+orthonormal contrast matrix satisfying
 
 .. math::
 
@@ -160,7 +162,7 @@ where :math:`\mathrm{NLRL}` is the negative log restricted likelihood.
 The prior can regularize poorly identified covariance parameters. Background
 on kriging and covariance-parameter conventions is given by
 :cite:t:`stein1999kriging,chiles1999geostatistics`. GPmp provides REMAP
-helpers with priors on :math:`\log(\sigma^2)` and on log lengthscales.
+functions with priors on :math:`\log(\sigma^2)` and on log lengthscales.
 
 
 Minimal sequence
@@ -210,10 +212,12 @@ to compare the posterior mean with reference values at test points.
    dim = 4
    box = [[0.0] * dim, [1.0] * dim]
 
-   xi = gp.misc.designs.ldrandunif(dim, 40, box)
+   ni = 40
+   xi = gp.misc.designs.ldrandunif(dim, ni, box)
    zi = gp.misc.testfunctions.hartmann4(xi)
 
-   xt = gp.misc.designs.ldrandunif(dim, 300, box)
+   nt = 300
+   xt = gp.misc.designs.ldrandunif(dim, nt, box)
    zt = gp.misc.testfunctions.hartmann4(xt)
 
    def constant_mean(x, param):
@@ -224,7 +228,7 @@ to compare the posterior mean with reference values at test points.
        return gp.kernel.maternp_covariance(x, y, p, covparam, pairwise)
 
    model = gp.Model(constant_mean, covariance)
-   model, info = gp.kernel.select_parameters_with_reml(model, xi, zi, info=True)
+   model, info = gp.kernel.select_parameters_sigma2_rho_with_reml(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
 
    plt.figure()
@@ -267,7 +271,7 @@ The resulting plot is:
        return gp.kernel.maternp_covariance(x, y, p, covparam, pairwise)
 
    model = gp.Model(constant_mean, covariance)
-   model, info = gp.kernel.select_parameters_with_reml(model, xi, zi, info=True)
+   model, info = gp.kernel.select_parameters_sigma2_rho_with_reml(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
 
    plt.figure()
@@ -458,7 +462,7 @@ call:
 
 .. code-block:: python
 
-   model, info = gp.kernel.select_parameters_with_remap(model, xi, zi, info=True)
+   model, info = gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(model, xi, zi, info=True)
 
 For the current default REMAP prior, the prior anchor used for
 :math:`\log(\sigma^2)` and log lengthscales is computed from the

@@ -11,9 +11,16 @@ What this example does
 
 The script creates observation points ``xi`` and observations ``zi`` from a
 known reference function. It defines a constant-mean GP with an anisotropic
-Matérn covariance and calls ``gp.kernel.select_parameters_with_reml``. The
-selected covariance parameters are stored in ``model.covparam`` and are then
-used by ``model.predict`` on a dense grid ``xt``.
+Matérn covariance and calls
+``gp.kernel.select_parameters_sigma2_rho_with_reml``. The selected covariance
+parameters are stored in ``model.covparam`` and are then used by
+``model.predict`` on a dense grid ``xt``.
+
+The method name encodes the parameter layout and the criterion. ``sigma2_rho``
+means ``[log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``. ``with_reml`` means
+that the optimizer minimizes the negative restricted log-likelihood. The method
+also supplies the matching anisotropic initial guess when ``covparam0`` is not
+provided.
 
 Mathematical description
 ------------------------
@@ -95,8 +102,8 @@ API points
 
 * Use :class:`gpmp.core.Model` or ``gp.Model`` to assemble a mean function and
   a covariance function.
-* Use ``select_parameters_with_reml`` when covariance parameters should be
-  selected by REML.
+* Use ``select_parameters_sigma2_rho_with_reml`` when REML is used with the
+  ``[log(sigma2), -log(rho_0), ...]`` covariance-parameter convention.
 * Use ``model.predict(xi, zi, xt)`` to compute posterior mean and variance at
   prediction points.
 
@@ -107,7 +114,7 @@ API points
 
    xt, zt, xi, zi = ex.generate_data()
    model = ex.gp.Model(ex.constant_mean, ex.kernel)
-   model, info = ex.gp.kernel.select_parameters_with_reml(model, xi, zi, info=True)
+   model, info = ex.gp.kernel.select_parameters_sigma2_rho_with_reml(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
    ex.visualize_results(xt, zt, xi, zi, zpm, zpv)
 
