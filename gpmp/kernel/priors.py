@@ -5,7 +5,7 @@
 # License: GPLv3 (see LICENSE)
 # --------------------------------------------------------------
 """
-Priors used in GP kernel parameter estimation.
+Prior terms and REMAP objective functions for covariance-parameter selection.
 
 Functions
 ---------
@@ -21,7 +21,7 @@ neg_log_restricted_posterior_power_laws_prior
     Negative restricted posterior with power-law prior.
 log_prior_gaussian_logsigma2
     Gaussian log-prior on ``log(sigma^2)``.
-neg_log_restricted_posterior_gaussian_logsigma2_prior
+neg_log_restricted_posterior_logsigma2_prior
     Negative restricted posterior with Gaussian prior on ``log(sigma^2)``.
 neglog_f_logrho
     Barrier + linear-tail penalty on ``logrho``.
@@ -29,7 +29,7 @@ log_prior_logrho_barrier_linear
     Log-prior induced by the ``logrho`` barrier-linear penalty.
 neg_log_restricted_posterior_with_logrho_prior
     Negative restricted posterior with ``logrho`` prior.
-neg_log_restricted_posterior_gaussian_logsigma2_and_logrho_prior
+neg_log_restricted_posterior_logsigma2_and_logrho_prior
     Negative restricted posterior with priors on ``log(sigma^2)`` and ``logrho``.
 """
 
@@ -207,11 +207,11 @@ def log_prior_gaussian_logsigma2(
         Prior mean for ``log(sigma^2)``.
     gamma : float, optional
         Multiplicative factor around ``sigma2_0`` used for prior calibration.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
     sigma2_coverage : float, optional
         Central Gaussian probability mass assigned to
         ``[sigma2_0 / gamma, sigma2_0 * gamma]``.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
 
     Returns
     -------
@@ -250,7 +250,7 @@ def neglog_f_logrho(logrho, logrho_min, logrho_0, alpha=None):
         Componentwise reference value (penalty minimum).
     alpha : float, optional
         Linear right-tail slope parameter of the penalty.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
 
     Returns
     -------
@@ -293,7 +293,7 @@ def log_prior_logrho_barrier_linear(covparam, logrho_min, logrho_0, alpha=None):
         Reference values for ``logrho`` components.
     alpha : float, optional
         Linear right-tail slope parameter.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
 
     Returns
     -------
@@ -344,7 +344,7 @@ def neg_log_restricted_posterior_with_jeffreys_prior(
 
 def neg_log_restricted_posterior_power_laws_prior(model, covparam, xi, zi):
     """
-    Compute negative restricted posterior with power-laws prior.
+    Compute negative restricted posterior with power-law prior.
 
     Parameters
     ----------
@@ -393,11 +393,11 @@ def neg_log_restricted_posterior_logsigma2_prior(
         Prior mean for ``log(sigma^2)``.
     gamma : float, optional
         Multiplicative factor around ``sigma2_0`` used for prior calibration.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
     sigma2_coverage : float, optional
         Central Gaussian probability mass assigned to
         ``[sigma2_0 / gamma, sigma2_0 * gamma]``.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
 
     Returns
     -------
@@ -443,7 +443,7 @@ def neg_log_restricted_posterior_with_logrho_prior(
         Reference values for ``logrho``.
     alpha : float, optional
         Linear right-tail slope parameter.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
 
     Returns
     -------
@@ -515,18 +515,18 @@ def neg_log_restricted_posterior_logsigma2_and_logrho_prior(
         Gaussian prior center for ``log(sigma^2)``.
     gamma : float, optional
         Multiplicative factor around ``sigma2_0`` used for prior calibration.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
     sigma2_coverage : float, optional
         Central Gaussian probability mass assigned to
         ``[sigma2_0 / gamma, sigma2_0 * gamma]``.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
     logrho_min : array_like, optional
         Lower bounds for ``logrho`` components.
     logrho_0 : array_like, optional
         Reference values for ``logrho`` components.
     alpha : float, optional
         Linear right-tail slope for the ``logrho`` prior.
-        If None, default from ``gpmp.config`` is used.
+        If None, default from ``gpmp.kernel.prior_defaults`` is used.
 
     Returns
     -------

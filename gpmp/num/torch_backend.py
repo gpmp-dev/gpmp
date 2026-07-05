@@ -392,14 +392,14 @@ mean = axis_to_dim(torch.mean)
 
 # ..................................................
 
-def std(x, axis=None, ddof=0, keepdims=False):
+def std(x, axis=None, ddof=1, keepdims=False):
     correction = int(ddof)
     if axis is None:
         return torch.std(x, correction=correction, keepdim=keepdims)
     return torch.std(x, dim=axis, correction=correction, keepdim=keepdims)
 
 
-def var(x, axis=None, ddof=0, keepdims=False):
+def var(x, axis=None, ddof=1, keepdims=False):
     correction = int(ddof)
     if axis is None:
         return torch.var(x, correction=correction, keepdim=keepdims)
@@ -820,6 +820,22 @@ def scaled_distance(loginvrho, x, y):
     return d
 
 
+def scaled_squared_distance(loginvrho, x, y, *, zero_diagonal=False):
+    if y is None:
+        y = x
+    invrho = exp(loginvrho)
+    xs = invrho * x
+    ys = xs if x is y else invrho * y
+
+    x_norm = xs.square().sum(dim=1).reshape(-1, 1)
+    y_norm = ys.square().sum(dim=1).reshape(1, -1)
+    d2 = (x_norm + y_norm - 2.0 * xs.matmul(ys.t())).clamp(min=0.0)
+    if zero_diagonal and d2.shape[0] == d2.shape[1]:
+        mask = torch.eye(d2.shape[0], dtype=torch.bool, device=d2.device)
+        d2 = d2.masked_fill(mask, 0.0)
+    return d2
+
+
 def scaled_distance_elementwise(loginvrho, x, y):
     if x is y or y is None:
         d = zeros((x.shape[0],))
@@ -827,6 +843,17 @@ def scaled_distance_elementwise(loginvrho, x, y):
         invrho = exp(loginvrho)
         d = sqrt(sum((invrho * (x - y)) ** 2, axis=1))
     return d
+
+
+def scaled_squared_distance_elementwise(loginvrho, x, y):
+    if x is y or y is None:
+        d2 = zeros((x.shape[0],), dtype=x.dtype, device=x.device)
+    else:
+        if x.shape != y.shape:
+            raise ValueError("pairwise=True requires x and y to have the same shape")
+        invrho = exp(loginvrho)
+        d2 = sum((invrho * (x - y)).square(), axis=1).clamp(min=0.0)
+    return d2
 
 # ..................................................
 

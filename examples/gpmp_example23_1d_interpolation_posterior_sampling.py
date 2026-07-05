@@ -84,7 +84,7 @@ def main():
 
     # Automatic selection of parameters using ReMAP
     model, info = (
-        gp.kernel.select_parameters_with_remap_gaussian_logsigma2_and_logrho_prior(
+        gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
             model, xi, zi, info=True
         )
     )

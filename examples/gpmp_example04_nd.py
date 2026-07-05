@@ -106,7 +106,9 @@ def main():
     zt = f(xt)
 
     model = gp.Model(constant_mean, kernel)
-    model, info = gp.kernel.select_parameters_with_remap(model, xi, zi, info=True)
+    model, info = gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
+        model, xi, zi, info=True
+    )
     gp.modeldiagnosis.diag(model, info, xi, zi)
 
     (zpm, zpv) = model.predict(xi, zi, xt)

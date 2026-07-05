@@ -5,14 +5,14 @@
 # License: GPLv3 (see LICENSE)
 # --------------------------------------------------------------
 """
-Helpers for prior-informed parameter selection procedures.
+Resolution functions for prior-informed parameter selection.
 """
 
 import warnings
 
 import gpmp.num as gnp
 
-from .init import anisotropic_parameters_initial_guess
+from .initialization import _compute_covparam_initial_guess
 from .prior_defaults import (
     get_default_prior_hyperparameters,
     resolve_prior_defaults_for_selection,
@@ -104,6 +104,7 @@ def resolve_covparam0_prior_and_init(
     covparam0=None,
     covparam0_prior=None,
     covparam0_init=None,
+    covparam_initial_guess=None,
 ):
     """
     Resolve prior anchor and optimization start for covariance parameters.
@@ -113,11 +114,15 @@ def resolve_covparam0_prior_and_init(
     covparam0 : array_like, optional
         Shared fallback covariance parameters used when either
         ``covparam0_prior`` or ``covparam0_init`` is not provided.
-        If all three are None, an anisotropic initial guess is computed once.
+        If all three are None, ``covparam_initial_guess`` is used when provided;
+        otherwise the standard anisotropic initial guess is used.
     covparam0_prior : array_like, optional
         Prior-anchor covariance parameters.
     covparam0_init : array_like, optional
         Initial covariance parameters for the optimizer.
+    covparam_initial_guess : callable, optional
+        Function used to compute missing covariance parameters. It must have
+        signature ``f(model, xi, zi, dataloader)``.
 
     Returns
     -------
@@ -126,24 +131,24 @@ def resolve_covparam0_prior_and_init(
     covparam0_init : ndarray
         Covariance parameters used as optimizer start.
     """
-    covparam_initial_guess = None
+    covparam_initial_guess_value = None
     if covparam0_init is None:
         if covparam0 is not None:
             covparam0_init = covparam0
         else:
-            covparam_initial_guess = anisotropic_parameters_initial_guess(
-                model, xi, zi, dataloader
+            covparam_initial_guess_value = _compute_covparam_initial_guess(
+                model, xi, zi, dataloader, covparam_initial_guess
             )
-            covparam0_init = covparam_initial_guess
+            covparam0_init = covparam_initial_guess_value
 
     if covparam0_prior is None:
         if covparam0 is not None:
             covparam0_prior = covparam0
-        elif covparam_initial_guess is not None:
-            covparam0_prior = covparam_initial_guess
+        elif covparam_initial_guess_value is not None:
+            covparam0_prior = covparam_initial_guess_value
         else:
-            covparam0_prior = anisotropic_parameters_initial_guess(
-                model, xi, zi, dataloader
+            covparam0_prior = _compute_covparam_initial_guess(
+                model, xi, zi, dataloader, covparam_initial_guess
             )
 
     return covparam0_prior, covparam0_init
@@ -158,6 +163,7 @@ def resolve_covparam0_roles_for_update(
     covparam0=None,
     covparam0_prior=None,
     covparam0_init=None,
+    covparam_initial_guess=None,
     warn_covparam0_prior=True,
 ):
     """
@@ -169,24 +175,26 @@ def resolve_covparam0_roles_for_update(
        - explicit ``covparam0_prior`` if provided;
        - else ``covparam0`` if provided (with warning);
        - else ``model.covparam`` if available (with warning);
-       - else anisotropic initial guess.
+       - else ``covparam_initial_guess`` when provided;
+       - else standard anisotropic initial guess.
     2. ``covparam0_init``:
        - explicit ``covparam0_init`` if provided;
        - else ``covparam0`` if provided;
        - else ``model.covparam`` if available;
-       - else anisotropic initial guess.
+       - else ``covparam_initial_guess`` when provided;
+       - else standard anisotropic initial guess.
     """
-    covparam_initial_guess = None
+    covparam_initial_guess_value = None
     if covparam0_init is None:
         if covparam0 is not None:
             covparam0_init = covparam0
         elif model.covparam is not None:
             covparam0_init = model.covparam
         else:
-            covparam_initial_guess = anisotropic_parameters_initial_guess(
-                model, xi, zi, dataloader
+            covparam_initial_guess_value = _compute_covparam_initial_guess(
+                model, xi, zi, dataloader, covparam_initial_guess
             )
-            covparam0_init = covparam_initial_guess
+            covparam0_init = covparam_initial_guess_value
 
     if covparam0_prior is None:
         if covparam0 is not None:
@@ -207,11 +215,11 @@ def resolve_covparam0_roles_for_update(
                     stacklevel=2,
                 )
             covparam0_prior = model.covparam
-        elif covparam_initial_guess is not None:
-            covparam0_prior = covparam_initial_guess
+        elif covparam_initial_guess_value is not None:
+            covparam0_prior = covparam_initial_guess_value
         else:
-            covparam0_prior = anisotropic_parameters_initial_guess(
-                model, xi, zi, dataloader
+            covparam0_prior = _compute_covparam_initial_guess(
+                model, xi, zi, dataloader, covparam_initial_guess
             )
 
     return covparam0_prior, covparam0_init
@@ -231,7 +239,7 @@ def resolve_logsigma2_logrho_prior_args(
     prior_logrho_min=None,
 ):
     """
-    Resolve defaults and reference values for gaussian-logsigma2 + logrho prior.
+    Resolve defaults and reference values for the logsigma2 + logrho prior.
 
     Returns
     -------

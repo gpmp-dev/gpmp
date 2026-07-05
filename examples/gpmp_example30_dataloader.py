@@ -94,8 +94,10 @@ def main():
 
     model = gp.core.Model(constant_mean, kernel)
 
-    model, info = gp.kernel.select_parameters_with_remap(
-        model, dataloader=loader, info=True
+    model, info = (
+        gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
+            model, dataloader=loader, info=True
+        )
     )
 
     gp.modeldiagnosis.diag(model, info, xi, zi)

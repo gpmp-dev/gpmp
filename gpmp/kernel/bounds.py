@@ -5,7 +5,7 @@
 # License: GPLv3 (see LICENSE)
 # --------------------------------------------------------------
 """
-Empirical parameter bounds for GP kernel hyperparameters.
+Empirical bounds for covariance-parameter selection.
 """
 import gpmp.num as gnp
 
@@ -22,7 +22,32 @@ def _minimum_nonzero_gap_distance_1d(xj):
 def empirical_bounds_factory(
     xi, zi, *, mean_paramlength=0, var_lower_factor=2.0, var_upper_factor=10.0, length_lower_factor=2.0
 ):
-    """Build bounds for params [mean..., log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]."""
+    """Build empirical optimizer bounds.
+
+    The returned bounds follow the parameter vector
+    ``[mean..., log(sigma2), -log(rho_0), ..., -log(rho_{d-1})]``.
+
+    Parameters
+    ----------
+    xi : array_like, shape (n, d)
+        Observation points.
+    zi : array_like, shape (n,) or (n, 1)
+        Observations.
+    mean_paramlength : int, default=0
+        Number of leading mean-parameter entries.
+    var_lower_factor : float, default=2.0
+        Multiplicative lower factor applied to the empirical variance.
+    var_upper_factor : float, default=10.0
+        Multiplicative upper factor applied to the empirical variance.
+    length_lower_factor : float, default=2.0
+        Multiplicative factor applied to the smallest nonzero coordinate gap
+        when building the upper bound on ``-log(rho_j)``.
+
+    Returns
+    -------
+    array_like, shape (mean_paramlength + d + 1, 2)
+        Lower and upper optimizer bounds.
+    """
     xi = gnp.asarray(xi)
     zi = gnp.asarray(zi).reshape(-1)
     _n, d = xi.shape

@@ -5,7 +5,7 @@
 # License: GPLv3 (see LICENSE)
 # --------------------------------------------------------------
 """
-Default hyperparameters for kernel prior models.
+Default hyperparameters for REMAP prior terms.
 
 Functions
 ---------

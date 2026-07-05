@@ -79,7 +79,9 @@ def main():
     model = create_model()
 
     # Parameter selection
-    model, info = gp.kernel.select_parameters_with_remap(model, xi, zi, info=True)
+    model, info = gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
+        model, xi, zi, info=True
+    )
     gp.modeldiagnosis.diag(model, info, xi, zi)
 
     # Prediction

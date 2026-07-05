@@ -1,5 +1,5 @@
 """
-Plot and optimize the restricted negative log-likelihood
+One-dimensional GP interpolation with REML parameter selection.
 
 Author: Emmanuel Vazquez <emmanuel.vazquez@centralesupelec.fr>
 Copyright (c) 2022-2026, CentraleSupelec
@@ -67,7 +67,7 @@ def visualize_results(xt, zt, xi, zi, zpm, zpv):
     fig.plotdata(xi, zi)
     fig.plotgp(xt, zpm, zpv, colorscheme="simple")
     fig.xylabels("$x$", "$z$")
-    fig.title("Posterior GP with parameters selected by ReML")
+    fig.title("Posterior GP with parameters selected by REML")
     fig.show(grid=True, xlim=[-1.0, 1.0], legend=True, legend_fontsize=9)
 
 
@@ -76,8 +76,12 @@ def main():
 
     model = gp.Model(constant_mean, kernel)
 
-    # Automatic selection of parameters using REML
-    model, info = gp.kernel.select_parameters_with_reml(model, xi, zi, info=True)
+    # Parameter selection by REML.
+    # The sigma2_rho part states the covparam layout used by this Matérn
+    # model: [log(sigma2), -log(rho_0), ...].
+    model, info = gp.kernel.select_parameters_sigma2_rho_with_reml(
+        model, xi, zi, info=True
+    )
     gp.modeldiagnosis.diag(model, info, xi, zi)
 
     # Prediction

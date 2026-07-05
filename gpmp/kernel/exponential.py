@@ -6,6 +6,7 @@
 # --------------------------------------------------------------
 import gpmp.num as gnp
 
+
 def exponential_kernel(h):
     """Exponential kernel.
 
@@ -14,12 +15,12 @@ def exponential_kernel(h):
 
     Parameters
     ----------
-    h : gnp.array, shape (n,)
-        Distances between points.
+    h : array_like
+        Scaled distances.
 
     Returns
     -------
-    gnp.array, shape (n,)
-        Kernel values.
+    array_like
+        Correlation values with the same backend as ``h``.
     """
     return gnp.exp(-h)

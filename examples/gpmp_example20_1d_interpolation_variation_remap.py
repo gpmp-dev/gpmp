@@ -77,7 +77,9 @@ def main():
     model = gp.core.Model(constant_mean, kernel)
 
     # Automatic selection of parameters using REMAP
-    model, info = gp.kernel.select_parameters_with_remap(model, xi, zi, info=True)
+    model, info = gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(
+        model, xi, zi, info=True
+    )
     gp.modeldiagnosis.diag(model, info, xi, zi)
 
     # Prediction

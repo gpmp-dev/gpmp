@@ -112,8 +112,6 @@ from numpy import (
     cumsum,
     prod,
     mean,
-    std,
-    var,
     cov,
     percentile,
     sort,
@@ -146,6 +144,14 @@ from scipy.stats import multivariate_normal as scipy_mvnormal
 
 eps = finfo(_np_dtype).eps
 fmax = numpy.finfo(_np_dtype).max
+
+def std(x, axis=None, ddof=1, keepdims=False):
+    return numpy.std(x, axis=axis, ddof=ddof, keepdims=keepdims)
+
+
+def var(x, axis=None, ddof=1, keepdims=False):
+    return numpy.var(x, axis=axis, ddof=ddof, keepdims=keepdims)
+
 
 def safe_inf():
     return inf
@@ -435,6 +441,25 @@ def scaled_distance(loginvrho: ArrayLike, x: ArrayLike, y: ArrayLike) -> ArrayLi
     ys = invrho * y
     return cdist(xs, ys)
 
+
+def scaled_squared_distance(
+    loginvrho: ArrayLike,
+    x: ArrayLike,
+    y: Optional[ArrayLike],
+    *,
+    zero_diagonal: bool = False,
+) -> ArrayLike:
+    if y is None:
+        y = x
+    invrho = exp(loginvrho)
+    xs = invrho * x
+    ys = invrho * y
+    d2 = cdist(xs, ys, metric="sqeuclidean")
+    if zero_diagonal and d2.shape[0] == d2.shape[1]:
+        numpy.fill_diagonal(d2, 0.0)
+    return d2
+
+
 def scaled_distance_elementwise(
     loginvrho: ArrayLike, x: ArrayLike, y: Optional[ArrayLike]
 ) -> ArrayLike:
@@ -444,6 +469,19 @@ def scaled_distance_elementwise(
         invrho = exp(loginvrho)
         d = sqrt(sum((invrho * (x - y)) ** 2, axis=1))
     return d
+
+
+def scaled_squared_distance_elementwise(
+    loginvrho: ArrayLike, x: ArrayLike, y: Optional[ArrayLike]
+) -> ArrayLike:
+    if x is y or y is None:
+        d2 = zeros((x.shape[0],))
+    else:
+        if x.shape != y.shape:
+            raise ValueError("pairwise=True requires x and y to have the same shape")
+        invrho = exp(loginvrho)
+        d2 = sum((invrho * (x - y)) ** 2, axis=1)
+    return d2
 
 # ..................................................
 
