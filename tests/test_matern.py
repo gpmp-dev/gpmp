@@ -154,6 +154,38 @@ class TestMatern(unittest.TestCase):
         rel = np.linalg.norm(interp_np - quad_np) / np.linalg.norm(quad_np)
         self.assertLessEqual(rel, 1.0e-4)
 
+    @unittest.skipUnless(_backend_name() == "numpy", "NumPy-only large-nu check")
+    def test_matern_numpy_large_nu_interpolation_keeps_finite_values(self):
+        q = gnp.asarray([0.0, 1.0, 10.0, 100.0])
+        quad = gnp.matern_correlation_from_squared_distance(
+            q, 50.0, large_nu_method="quadrature"
+        )
+        interp = gnp.matern_correlation_from_squared_distance(
+            q, 50.0, large_nu_method="half_integer_interp"
+        )
+        gaussian = np.exp(-0.5 * _to_numpy(q))
+        quad_np = _to_numpy(quad)
+        interp_np = _to_numpy(interp)
+        rel = np.linalg.norm(interp_np - quad_np) / np.linalg.norm(quad_np)
+
+        self.assertTrue(np.all(np.isfinite(interp_np)))
+        self.assertLessEqual(rel, 1.0e-4)
+        self.assertGreater(abs(interp_np[2] - gaussian[2]), 5.0e-4)
+
+    @unittest.skipUnless(_backend_name() == "numpy", "NumPy-only large-nu check")
+    def test_matern_numpy_large_nu_repair_is_finite(self):
+        q = gnp.asarray([0.0, 1.0e-8, 1.0e-4, 1.0e-2, 0.1, 1.0, 10.0, 100.0])
+        for method in ("quadrature", "half_integer_interp"):
+            with self.subTest(method=method):
+                actual = gnp.matern_correlation_from_squared_distance(
+                    q, 500.0, large_nu_method=method
+                )
+                actual_np = _to_numpy(actual)
+                self.assertTrue(np.all(np.isfinite(actual_np)))
+                self.assertTrue(np.all(actual_np >= 0.0))
+                self.assertTrue(np.all(actual_np <= 1.0))
+                self.assertEqual(actual_np[0], 1.0)
+
     def test_matern_initial_guess_inserts_dimension_dependent_lognu(self):
         x, _, _ = _sample_inputs()
         z = gnp.asarray([[0.0], [1.0], [0.2]])

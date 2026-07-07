@@ -17,6 +17,8 @@ from scipy import special
 DEFAULT_QUADRATURE_NODES = 192
 REFERENCE_QUADRATURE_NODES = 512
 LARGE_NU_INTERP_THRESHOLD = 20.0
+# Used only to repair non-finite Matérn evaluations.
+GAUSSIAN_FALLBACK_NU_THRESHOLD = 50.0
 LARGE_NU_METHOD_QUADRATURE = "quadrature"
 LARGE_NU_METHOD_HALF_INTEGER_INTERP = "half_integer_interp"
 _LOG2 = math.log(2.0)
@@ -55,23 +57,67 @@ def _half_integer_squared_value(q: np.ndarray, nu_half: float) -> np.ndarray:
     poly = np.ones_like(q, dtype=np.float64)
     z_power = np.ones_like(q, dtype=np.float64)
     coeff = 1.0
-    for j in range(1, p + 1):
-        coeff *= 2.0 * (p - j + 1) / (j * (2 * p - j + 1))
-        z_power = z_power * z
-        poly = poly + coeff * z_power
-    rho = np.exp(-z) * poly
+    with np.errstate(over="ignore", invalid="ignore"):
+        for j in range(1, p + 1):
+            coeff *= 2.0 * (p - j + 1) / (j * (2 * p - j + 1))
+            z_power = z_power * z
+            poly = poly + coeff * z_power
+        rho = np.exp(-z) * poly
     return np.where(q == 0.0, 1.0, rho)
 
 
+def _repair_nonfinite_with_gaussian_limit(
+    rho: np.ndarray, q: np.ndarray, nu: Any
+) -> np.ndarray:
+    bad = ~np.isfinite(rho)
+    if not np.any(bad):
+        return rho
+
+    gaussian_fallback = bad & (nu >= GAUSSIAN_FALLBACK_NU_THRESHOLD)
+    if np.any(gaussian_fallback):
+        rho = np.where(gaussian_fallback, np.exp(-0.5 * q), rho)
+
+    if not np.all(np.isfinite(rho)):
+        rho = np.nan_to_num(rho, nan=0.0, posinf=1.0, neginf=0.0)
+    return rho
+
+
+def _bessel_matern_from_broadcast(q: np.ndarray, nu: np.ndarray) -> np.ndarray:
+    out = np.ones_like(q, dtype=np.float64)
+    mask = q > 0.0
+    if not np.any(mask):
+        return out
+
+    z = np.sqrt(2.0 * nu[mask] * q[mask])
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        log_rho = (
+            (1.0 - nu[mask]) * _LOG2
+            - special.gammaln(nu[mask])
+            + nu[mask] * np.log(z)
+            - z
+            + np.log(special.kve(nu[mask], z))
+        )
+        rho = np.exp(log_rho)
+    rho = _repair_nonfinite_with_gaussian_limit(rho, q[mask], nu[mask])
+    out[mask] = rho
+    return np.clip(out, 0.0, 1.0)
+
+
 def _large_nu_half_integer_interp(q: np.ndarray, nu: np.ndarray) -> np.ndarray:
+    nu_value = float(nu.reshape(()))
     low, high = _adjacent_half_integer_knots(nu)
     width = high - low
-    weight_high = (float(nu.reshape(())) - low) / width
+    weight_high = (nu_value - low) / width
     weight_low = 1.0 - weight_high
     rho_low = _half_integer_squared_value(q, low)
     rho_high = _half_integer_squared_value(q, high)
     rho = weight_low * rho_low + weight_high * rho_high
-    return np.where(q == 0.0, 1.0, rho)
+    bad = ~np.isfinite(rho)
+    if np.any(bad):
+        nu_b = np.full_like(q, nu_value, dtype=np.float64)
+        rho = np.where(bad, _bessel_matern_from_broadcast(q, nu_b), rho)
+    rho = _repair_nonfinite_with_gaussian_limit(rho, q, nu_value)
+    return np.clip(np.where(q == 0.0, 1.0, rho), 0.0, 1.0)
 
 
 def matern_correlation_from_squared_distance(
@@ -102,21 +148,7 @@ def matern_correlation_from_squared_distance(
     if _large_nu_interp_is_active(nu_arr, large_nu_method):
         return _large_nu_half_integer_interp(q_b, nu_arr)
 
-    out = np.ones_like(q_b, dtype=np.float64)
-    mask = q_b > 0.0
-    if not np.any(mask):
-        return out
-
-    z = np.sqrt(2.0 * nu_b[mask] * q_b[mask])
-    log_rho = (
-        (1.0 - nu_b[mask]) * _LOG2
-        - special.gammaln(nu_b[mask])
-        + nu_b[mask] * np.log(z)
-        - z
-        + np.log(special.kve(nu_b[mask], z))
-    )
-    out[mask] = np.exp(log_rho)
-    return out
+    return _bessel_matern_from_broadcast(q_b, nu_b)
 
 
 __all__ = [
