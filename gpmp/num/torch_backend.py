@@ -679,12 +679,17 @@ class BatchDifferentiableSelectionCriterion:
 
     def evaluate_no_grad(self, param: TensorLike) -> _torch_dtype:
         total, n = 0.0, 0
-        with torch.no_grad():
-            p = self._prepare_param(param, req_grad=False)
-            for xb, zb in self._batches():
-                bs = xb.shape[0]
-                total += self.crit(p, xb, zb).item() * bs
-                n += bs
+        try:
+            with torch.no_grad():
+                p = self._prepare_param(param, req_grad=False)
+                for xb, zb in self._batches():
+                    bs = xb.shape[0]
+                    total += self.crit(p, xb, zb).item() * bs
+                    n += bs
+        except Exception as exc:
+            if _is_linalg_exception(exc):
+                return inf
+            raise
         if n == 0:
             raise ValueError("Loader is empty.")
         return total / n if self.reduction == "mean" else total
@@ -693,16 +698,22 @@ class BatchDifferentiableSelectionCriterion:
         p = self._prepare_param(param, req_grad=True)
         grad = None  # accumulated gradient
         total, n = 0.0, 0
-        for xb, zb in self._batches():
-            bs = xb.shape[0]
-            loss = self.crit(p, xb, zb) * bs
-            g = torch.autograd.grad(loss, p, retain_graph=False)[0]
-            if grad is None:
-                grad = g
-            else:
-                grad += g
-            total += loss.item()
-            n += bs
+        try:
+            for xb, zb in self._batches():
+                bs = xb.shape[0]
+                loss = self.crit(p, xb, zb) * bs
+                g = torch.autograd.grad(loss, p, retain_graph=False)[0]
+                if grad is None:
+                    grad = g
+                else:
+                    grad += g
+                total += loss.item()
+                n += bs
+        except Exception as exc:
+            if _is_linalg_exception(exc):
+                self._gradient = torch.zeros_like(p).detach()
+                return inf
+            raise
         if n == 0:
             raise ValueError("Loader is empty.")
         if self.reduction == "mean":

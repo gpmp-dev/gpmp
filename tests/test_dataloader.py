@@ -3,6 +3,7 @@ Unit tests for Dataset / DataLoader / scaler utilities (unittest version).
 """
 
 import gpmp.num as gnp
+import math
 import unittest
 
 from gpmp.dataloader import (
@@ -125,6 +126,27 @@ class TestCollate(unittest.TestCase):
 
         self.assertTrue(gnp.allclose(big_x, x))
         self.assertTrue(gnp.allclose(big_z, z))
+
+
+class TestBatchDifferentiableSelectionCriterion(unittest.TestCase):
+
+    def test_torch_linalg_error_returns_inf_and_zero_gradient(self):
+        if getattr(gnp, "_gpmp_backend_", None) != "torch":
+            self.skipTest("torch backend only")
+
+        def crit(param, x_batch, z_batch):
+            _ = param, x_batch, z_batch
+            a = gnp.asarray([[0.0, 0.0], [0.0, 0.0]])
+            return gnp.cholesky(a)[0, 0]
+
+        x, z = make_xz(4, d=2)
+        dl = DataLoader(Dataset(x, z), batch_size=2, shuffle=False)
+        wrapped = gnp.BatchDifferentiableSelectionCriterion(crit, dl)
+        param = gnp.asarray([1.0, 2.0])
+
+        self.assertTrue(math.isinf(wrapped.evaluate_pre_grad(param)))
+        self.assertTrue(gnp.allclose(wrapped.gradient(param), gnp.zeros_like(param)))
+        self.assertTrue(math.isinf(wrapped.evaluate_no_grad(param)))
 
 
 class TestDatasetStats(unittest.TestCase):
