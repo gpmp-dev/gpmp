@@ -578,7 +578,14 @@ class DifferentiableSelectionCriterion:
             return self._f_value.item()
         except Exception as exc:
             if _is_linalg_exception(exc):
-                self._f_value = torch.tensor(float("inf"), requires_grad=True)
+                self._f_value = (
+                    self._p_value.sum() * 0.0
+                    + torch.tensor(
+                        float("inf"),
+                        dtype=self._p_value.dtype,
+                        device=self._p_value.device,
+                    )
+                )
                 return self._f_value.item()
             raise
 
