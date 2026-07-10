@@ -215,7 +215,7 @@ def matern_kernel(
         Base number of quadrature nodes used by the Torch backend. The NumPy
         backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
-        Upper truncation point for the quadrature rule.
+        Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
         Large-order policy. The default ``"auto"`` uses a differentiable
         uniform expansion with the Torch backend when ``nu`` is scalar and at
@@ -271,7 +271,7 @@ def matern_covariance_ii_or_tt(
         Base number of quadrature nodes used by the Torch backend. The NumPy
         backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
-        Upper truncation point for the quadrature rule.
+        Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
         Large-order policy. See :func:`matern_covariance`.
 
@@ -288,14 +288,19 @@ def matern_covariance_ii_or_tt(
     if pairwise:
         return sigma2 * gnp.ones((x.shape[0],))
     q = gnp.scaled_squared_distance(loginvrho, x, x, zero_diagonal=True)
-    K = gnp.matern_correlation_from_squared_distance(
-        2.0 * q,
+    upper_mask = gnp.triu(gnp.ones_like(q), 1) != 0
+    upper_values = gnp.matern_correlation_from_squared_distance(
+        2.0 * q[upper_mask],
         nu,
         nodes=nodes,
         t_max=t_max,
         large_nu_method=large_nu_method,
     )
-    return sigma2 * K + nugget * gnp.eye(K.shape[0])
+    upper = gnp.zeros_like(q)
+    upper[upper_mask] = upper_values
+    identity = gnp.diag(gnp.ones_like(gnp.diag(q)))
+    K = upper + gnp.transpose(upper, 0, 1) + identity
+    return sigma2 * K + nugget * identity
 
 
 def matern_covariance_it(
@@ -326,7 +331,7 @@ def matern_covariance_it(
         Base number of quadrature nodes used by the Torch backend. The NumPy
         backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
-        Upper truncation point for the quadrature rule.
+        Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
         Large-order policy. See :func:`matern_covariance`.
 
@@ -385,7 +390,7 @@ def matern_covariance(
         Base number of quadrature nodes used by the Torch backend. The NumPy
         backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
-        Upper truncation point for the quadrature rule.
+        Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
         Large-order policy. The default ``"auto"`` uses a differentiable
         uniform expansion with the Torch backend when ``nu`` is scalar and at

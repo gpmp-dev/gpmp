@@ -358,6 +358,10 @@ def transpose(x, dim0, dim1):
     """Torch-style transpose: swap two dimensions."""
     return torch.transpose(x, dim0, dim1)
 
+
+def triu(x, k=0):
+    return torch.triu(x, diagonal=k)
+
 # ..................................................
 
 log = scalar_safe(torch.log)

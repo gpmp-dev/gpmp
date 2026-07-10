@@ -20,8 +20,8 @@ DEFAULT_QUADRATURE_NODES = 160
 # Half-integer closed-form detection.
 HALF_INTEGER_ATOL = 1.0e-14
 
-# Extended quadrature for very small arguments.
-_QUADRATURE_SADDLE_MARGIN = 4.0
+# Adaptive quadrature interval around the rightmost saddle.
+_QUADRATURE_SADDLE_MARGIN = 6.0
 _MAX_EXTENDED_T_MAX = 80.0
 
 # Large-order policies.
@@ -141,6 +141,11 @@ def _quadrature_settings(
 ) -> tuple[int, float]:
     """Resolve interval length and node count from saddle location and width."""
 
+    if nodes < 2:
+        raise ValueError("nodes must be at least 2")
+    if t_max <= 0.0:
+        raise ValueError("t_max must be positive")
+
     orders_b, z_b = torch.broadcast_tensors(orders, z)
     if torch.any(z_b <= 0.0):
         raise ValueError("quadrature requires positive z")
@@ -153,10 +158,11 @@ def _quadrature_settings(
             "rescale the inputs or increase their numerical separation"
         )
 
-    interval_extended = required_t_max > t_max
-    effective_t_max = (
-        float(math.ceil(required_t_max)) if interval_extended else float(t_max)
-    )
+    base_t_max = float(t_max)
+    interval_extended = required_t_max > base_t_max
+    effective_t_max = float(math.ceil(required_t_max))
+    if not interval_extended:
+        effective_t_max = min(base_t_max, effective_t_max)
     if interval_extended and effective_t_max > _MAX_EXTENDED_T_MAX:
         raise ValueError(
             "positive z is too small for the supported quadrature interval; "
@@ -164,11 +170,12 @@ def _quadrature_settings(
         )
 
     max_order = max(float(torch.max(torch.abs(orders_b)).detach().cpu()), 1.0)
+    base_density_nodes = math.ceil(int(nodes) * effective_t_max / base_t_max)
     min_nodes = math.ceil(2.0 * effective_t_max * math.sqrt(max_order))
-    effective_nodes = max(int(nodes), min_nodes)
+    effective_nodes = max(2, base_density_nodes, min_nodes)
     if interval_extended:
         effective_nodes = max(2 * int(nodes), effective_nodes)
-    if effective_nodes > int(nodes):
+    if effective_nodes > int(nodes) or int(nodes) >= 16:
         effective_nodes = 16 * math.ceil(effective_nodes / 16)
     return effective_nodes, effective_t_max
 
@@ -544,14 +551,15 @@ def _scalar_nu_log_besselke_aux_quadrature(
     nu_t = nu0 * t
     log_cosh_nu = _log_cosh(nu_t)
     log_terms = base + log_cosh_nu
-    log_kve = torch.logsumexp(log_terms, dim=0)
-    normalized_weights = torch.exp(log_terms - log_kve.unsqueeze(0))
+    max_log_terms = torch.max(log_terms, dim=0).values
+    weights = torch.exp(log_terms - max_log_terms.unsqueeze(0))
+    weight_sum = torch.sum(weights, dim=0)
+    log_kve = max_log_terms + torch.log(weight_sum)
     kminus_over_k = torch.sum(
-        normalized_weights
-        * torch.exp(_log_cosh((nu0 - 1.0) * t) - log_cosh_nu),
+        weights * torch.exp(_log_cosh((nu0 - 1.0) * t) - log_cosh_nu),
         dim=0,
-    )
-    dlogk_dnu = torch.sum(normalized_weights * t * torch.tanh(nu_t), dim=0)
+    ) / weight_sum
+    dlogk_dnu = torch.sum(weights * t * torch.tanh(nu_t), dim=0) / weight_sum
     return log_kve, kminus_over_k, dlogk_dnu
 
 

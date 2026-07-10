@@ -214,6 +214,9 @@ def transpose(x, dim0, dim1):
     """Torch-style transpose: swap two dimensions."""
     return numpy.swapaxes(x, dim0, dim1)
 
+def triu(x, k=0):
+    return numpy.triu(x, k=k)
+
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
     return numpy.linspace(
         start,

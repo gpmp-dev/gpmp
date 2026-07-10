@@ -148,6 +148,13 @@ Constructors and conversion
    ``n`` is the number of rows. If ``m`` is ``None``, the result is square.
    ``k`` selects the diagonal offset.
 
+.. py:function:: triu(x, k=0)
+
+   Return the upper-triangular part of a two-dimensional backend array.
+
+   ``k`` selects the diagonal offset. Entries below that diagonal are set to
+   zero.
+
 .. py:function:: arange(*args, **kwargs)
 
    Return evenly spaced values over an integer-like interval.

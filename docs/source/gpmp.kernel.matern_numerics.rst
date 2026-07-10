@@ -82,11 +82,12 @@ representation
    \int_0^\infty
    \exp\{-z(\cosh t-1)\}\cosh(\nu t)\,\mathrm{d}t.
 
-Torch applies a Gauss--Legendre rule on a truncated interval and combines the
-terms with ``logsumexp``. ``nodes=160`` and ``t_max=20`` are the base settings.
-The implementation extends the interval and increases the node count when the
-estimated integrand saddle is not covered by the base rule. The effective node
-count can therefore exceed ``nodes``.
+Torch applies a Gauss--Legendre rule on a truncated interval. ``nodes=160``
+and ``t_max=20`` define the base quadrature density and interval. The
+implementation locates the rightmost estimated integrand saddle, keeps a
+guarded tail beyond it, and shortens or extends the interval accordingly. The
+node count is scaled with the interval so that the base quadrature density is
+preserved. It can therefore be smaller or larger than ``nodes``.
 
 The custom backward does not differentiate through the full quadrature graph.
 For scalar :math:`\nu`, one normalized quadrature table supplies the Matérn
@@ -116,7 +117,8 @@ Diagonal and covariance checks
 The primitive returns exactly one at :math:`q=0`. Its numerical diagonal
 convention sets the derivatives with respect to :math:`q` and :math:`\nu` to
 zero. Self-covariance functions also set diagonal squared distances to zero
-before evaluating the correlation.
+before evaluating the correlation. They evaluate the strict upper triangle
+once and reflect it to form the symmetric covariance matrix.
 
 The test suite checks values and derivatives against SciPy and fixed
 high-precision references, agreement between the automatic and quadrature
@@ -139,7 +141,8 @@ API controls
 
 ``t_max``
     Base upper integration limit for Torch quadrature. It has no effect with
-    NumPy. Torch can increase it for difficult small-argument evaluations.
+    NumPy. Torch can shorten it when the guarded quadrature tail is covered or
+    increase it for difficult small-argument evaluations.
 
 See :doc:`gpmp.kernel.covariance` for the public covariance functions and
 :doc:`examples/interpolation_nd_matern` for parameter selection with
