@@ -1,0 +1,146 @@
+Numerical evaluation of the Matérn covariance
+=============================================
+
+The continuous-regularity functions :func:`gpmp.kernel.matern_kernel` and
+:func:`gpmp.kernel.matern_covariance` evaluate the Matérn correlation for a
+real regularity parameter :math:`\nu>0`. Their numerical implementation
+depends on the active backend. Use the default ``large_nu_method="auto"`` for
+model construction and parameter selection.
+
+Primitive convention
+--------------------
+
+The backend primitive evaluates
+
+.. math::
+
+   \rho_\nu(q)
+   =
+   \frac{2^{1-\nu}}{\Gamma(\nu)}
+   z^\nu K_\nu(z),
+   \qquad
+   z=\sqrt{2\nu q},
+   \qquad
+   \rho_\nu(0)=1.
+
+Here :math:`q` is a squared distance in the standard Matérn scaling. The public
+``matern_kernel(nu, h)`` function passes :math:`q=2h^2` to this primitive.
+Consequently its Bessel argument is :math:`2\sqrt{\nu}h`, which matches
+``maternp_kernel`` at :math:`\nu=p+1/2`.
+
+Backend policy
+--------------
+
+NumPy evaluates the correlation with ``scipy.special.kve`` in the log domain.
+Both ``"auto"`` and ``"quadrature"`` select this SciPy implementation. If a
+large-order SciPy value is non-finite, the implementation uses the Gaussian
+limit only for that entry. The ``nodes`` and ``t_max`` arguments are accepted
+for API consistency but do not change the NumPy computation. NumPy rejects
+``"uniform_asymptotic"`` because that method is implemented only by the Torch
+backend.
+
+Torch uses the following dispatch:
+
+.. list-table:: Torch evaluation policy
+   :header-rows: 1
+   :widths: 27 31 42
+
+   * - Method
+     - Condition
+     - Evaluation
+   * - ``"auto"``
+     - fixed scalar :math:`\nu\in\{1/2,3/2,5/2\}` not differentiated with
+       respect to :math:`\nu`
+     - exact closed form
+   * - ``"auto"``
+     - scalar :math:`\nu\geq70`
+     - uniform large-order expansion
+   * - ``"auto"``
+     - all other cases
+     - log-space Gauss--Legendre quadrature
+   * - ``"quadrature"``
+     - any supported :math:`\nu`
+     - log-space Gauss--Legendre quadrature
+   * - ``"uniform_asymptotic"``
+     - scalar :math:`\nu\geq70`
+     - uniform large-order expansion
+
+An explicit ``"uniform_asymptotic"`` request with nonscalar :math:`\nu` or
+:math:`\nu<70` raises ``ValueError``. This guard prevents use of the expansion
+outside its validated domain.
+
+Torch quadrature and derivatives
+--------------------------------
+
+For :math:`z>0`, the scaled modified Bessel function has the integral
+representation
+
+.. math::
+
+   e^z K_\nu(z)
+   =
+   \int_0^\infty
+   \exp\{-z(\cosh t-1)\}\cosh(\nu t)\,\mathrm{d}t.
+
+Torch applies a Gauss--Legendre rule on a truncated interval and combines the
+terms with ``logsumexp``. ``nodes=160`` and ``t_max=20`` are the base settings.
+The implementation extends the interval and increases the node count when the
+estimated integrand saddle is not covered by the base rule. The effective node
+count can therefore exceed ``nodes``.
+
+The custom backward does not differentiate through the full quadrature graph.
+For scalar :math:`\nu`, one normalized quadrature table supplies the Matérn
+value, the adjacent-order ratio used for the distance derivative, and the
+order derivative. The resulting derivatives with respect to squared distance
+and :math:`\nu` are saved for the backward pass. This avoids repeating the
+costly quadrature normalization for each derivative.
+
+Large-order expansion
+---------------------
+
+For scalar :math:`\nu\geq70`, the Torch ``"auto"`` policy evaluates the
+exponentially scaled Bessel function with a ten-term uniform large-order
+expansion. Its Debye-polynomial recurrence uses the coefficient organization
+from the SLATEC ``DASYIK`` routine. Derivatives with respect to the Bessel
+argument and order are propagated through the same recurrence
+:cite:p:`nistdlmf,slatecdasyik,gil2007numerical`.
+
+The switch at :math:`\nu=70` is a numerical dispatch boundary, not a change in
+the covariance definition. Tests compare values and derivatives from both
+methods around the boundary. ``large_nu_method="quadrature"`` remains available
+as the reference computation when investigating numerical behavior.
+
+Diagonal and covariance checks
+------------------------------
+
+The primitive returns exactly one at :math:`q=0`. Its numerical diagonal
+convention sets the derivatives with respect to :math:`q` and :math:`\nu` to
+zero. Self-covariance functions also set diagonal squared distances to zero
+before evaluating the correlation.
+
+The test suite checks values and derivatives against SciPy and fixed
+high-precision references, agreement between the automatic and quadrature
+paths around :math:`\nu=70`, covariance matrices with near-duplicate points,
+and restricted-likelihood gradients. These checks control numerical error.
+They do not replace the positive-semidefiniteness theory of the exact Matérn
+covariance.
+
+API controls
+------------
+
+``large_nu_method``
+    Use ``"auto"`` in model code. Use ``"quadrature"`` to force the Torch
+    reference computation. Use ``"uniform_asymptotic"`` only for a deliberate
+    large-order Torch evaluation.
+
+``nodes``
+    Base Gauss--Legendre node count for Torch quadrature. It has no effect with
+    NumPy.
+
+``t_max``
+    Base upper integration limit for Torch quadrature. It has no effect with
+    NumPy. Torch can increase it for difficult small-argument evaluations.
+
+See :doc:`gpmp.kernel.covariance` for the public covariance functions and
+:doc:`examples/interpolation_nd_matern` for parameter selection with
+:math:`\nu` in the covariance-parameter vector.

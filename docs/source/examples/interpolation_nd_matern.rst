@@ -73,8 +73,8 @@ The scalar correlation function is
 Outputs
 -------
 
-The diagnosis table prints the values of the parameters values,
-including the value for ``nu``.
+The diagnosis table reports the selected variance, regularity ``nu``, and
+lengthscales.
 
 Note that the call to ``gp.modeldiagnosis.diag`` passes
 ``"linear_mean_matern_anisotropic"`` as ``model_type``.
@@ -82,17 +82,30 @@ Note that the call to ``gp.modeldiagnosis.diag`` passes
 The prediction scatter plot, LOO plot, and cross sections have the same
 interpretation as in :doc:`interpolation_nd`.
 
+Regularity profile
+------------------
+
+The script also plots a one-dimensional cross section of the REML criterion as
+a function of ``log(nu)``. This plot checks whether the selected Matérn
+regularity is locally identified. A marked minimum means that nearby
+regularity values give worse restricted likelihood values. A flat curve means
+that several regularities are nearly equivalent for the current observations.
+
 Functions and conventions
 -------------------------
 
 * ``gp.kernel.matern_covariance`` evaluates the Matérn covariance with
-  ``nu`` as a covariance parameter.
+  ``nu`` as a covariance parameter. Its default numerical policy requires no
+  method argument. See :doc:`../gpmp.kernel.matern_numerics` for the NumPy and
+  Torch evaluation paths.
 * ``gp.kernel.select_parameters_sigma2_nu_rho_with_reml`` selects
   ``[log(sigma2), log(nu), -log(rho_0), ...]`` by REML.
 * ``gpmp.parameter.param_from_covparam_sigma2_nu_rho`` is the parameter-display
   helper used by model diagnosis for this covariance convention.
 * ``"linear_mean_matern_anisotropic"`` tells diagnosis to use the
   ``sigma2_nu_rho`` display convention.
+* ``gp.modeldiagnosis.plot_selection_criterion_crosssections`` plots the REML
+  criterion profile with respect to ``log(nu)``.
 
 .. jupyter-execute:: ../../../examples/gpmp_example31_nd_matern.py
    :hide-code:

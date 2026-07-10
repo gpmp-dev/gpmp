@@ -111,6 +111,16 @@ def main():
         xi,
         zi,
     )
+    gp.modeldiagnosis.plot_selection_criterion_crosssections(
+        info=info,
+        ind=[1],
+        param_names=["log(sigma2)", "log(nu)"]
+        + [f"-log(rho_{j})" for j in range(dim)],
+        param_box=[[gnp.log(0.2)], [gnp.log(300.0)]],
+        n_points=100,
+        criterion_name="negative restricted log-likelihood",
+        criterion_name_full="REML profile as a function of log(nu)",
+    )
 
     (zpm, zpv) = model.predict(xi, zi, xt)
 

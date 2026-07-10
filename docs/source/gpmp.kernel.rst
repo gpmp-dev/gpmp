@@ -90,6 +90,8 @@ API pages
 
 * :doc:`gpmp.kernel.covariance` documents correlation kernels and covariance
   functions.
+* :doc:`gpmp.kernel.matern_numerics` documents the backend algorithms used for
+  the continuous-regularity Matérn covariance.
 * :doc:`gpmp.kernel.initialization` documents initialization procedures for
   covariance parameters.
 * :doc:`gpmp.kernel.selection` documents likelihood objectives, generic
@@ -101,6 +103,7 @@ API pages
    :maxdepth: 2
 
    gpmp.kernel.covariance
+   gpmp.kernel.matern_numerics
    gpmp.kernel.initialization
    gpmp.kernel.selection
    gpmp.kernel.priors

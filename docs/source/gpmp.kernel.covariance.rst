@@ -165,6 +165,11 @@ Under this scaling, :math:`r_\nu(h)` tends to :math:`\exp(-h^2)` as
 in GPmp. The regularity parameter controls mean-square smoothness of the GP and
 is a central parameter in Matérn modeling :cite:p:`stein1999kriging`.
 
+The backend-dependent evaluation policy, the Torch derivatives, and the
+``nodes``, ``t_max``, and ``large_nu_method`` arguments are documented in
+:doc:`gpmp.kernel.matern_numerics`. Normal model construction and parameter
+selection use the default ``large_nu_method="auto"`` policy.
+
 Squared-exponential covariance summary
 --------------------------------------
 

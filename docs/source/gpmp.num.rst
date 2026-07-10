@@ -631,6 +631,24 @@ The distance functions implement GPmp's anisotropic lengthscale convention.
 
    Compute row-by-row squared scaled distances.
 
+Matérn correlation primitive
+----------------------------
+
+.. py:function:: matern_correlation_from_squared_distance(q, nu, *, nodes=160, t_max=20.0, large_nu_method="auto")
+
+   Evaluate the normalized Matérn correlation from a nonnegative squared
+   distance ``q`` and a positive regularity ``nu``.
+
+   ``q`` and ``nu`` follow the active backend's broadcasting rules. The result
+   has their broadcast shape and uses the active backend. At ``q == 0``, the
+   value is exactly one.
+
+   ``large_nu_method`` accepts ``"auto"`` and ``"quadrature"`` with both
+   backends. The Torch backend also accepts ``"uniform_asymptotic"`` for scalar
+   ``nu >= 70``. ``nodes`` and ``t_max`` control the base Torch quadrature rule
+   and have no effect with NumPy. See :doc:`gpmp.kernel.matern_numerics` for the
+   dispatch policy, scaling convention, and Torch derivatives.
+
 Random numbers
 --------------
 
