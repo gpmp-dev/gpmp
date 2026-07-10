@@ -194,9 +194,9 @@ def matern_kernel(
     nu,
     h,
     *,
-    nodes: int = 192,
+    nodes: int = gnp.DEFAULT_QUADRATURE_NODES,
     t_max: float = 20.0,
-    large_nu_method: str = "quadrature",
+    large_nu_method: str = gnp.LARGE_NU_METHOD_AUTO,
 ):
     """Matérn kernel with continuous regularity ``nu``.
 
@@ -212,12 +212,18 @@ def matern_kernel(
     h : scalar or array_like
         Scaled distance.
     nodes : int, optional
-        Number of quadrature nodes used by the backend continuous-Matérn
-        implementation.
+        Base number of quadrature nodes used by the Torch backend. The NumPy
+        backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
         Upper truncation point for the quadrature rule.
     large_nu_method : str, optional
-        Method used by the backend for large values of ``nu``.
+        Large-order policy. The default ``"auto"`` uses a differentiable
+        uniform expansion with the Torch backend when ``nu`` is scalar and at
+        least 70, and quadrature otherwise. The NumPy backend uses SciPy. Use
+        ``"quadrature"`` to force Torch quadrature, including at supported
+        fixed half-integer regularities. Explicit
+        ``"uniform_asymptotic"`` is Torch-only and requires scalar
+        ``nu >= 70``.
 
     Returns
     -------
@@ -245,9 +251,9 @@ def matern_covariance_ii_or_tt(
     param,
     pairwise=False,
     *,
-    nodes: int = 192,
+    nodes: int = gnp.DEFAULT_QUADRATURE_NODES,
     t_max: float = 20.0,
-    large_nu_method: str = "quadrature",
+    large_nu_method: str = gnp.LARGE_NU_METHOD_AUTO,
 ):
     """Self-covariance for the continuous-``nu`` Matérn kernel.
 
@@ -262,12 +268,12 @@ def matern_covariance_ii_or_tt(
         If True, return the vector of pointwise variances. If False, return
         the full covariance matrix.
     nodes : int, optional
-        Number of quadrature nodes used by the backend continuous-Matérn
-        implementation.
+        Base number of quadrature nodes used by the Torch backend. The NumPy
+        backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
         Upper truncation point for the quadrature rule.
     large_nu_method : str, optional
-        Method used by the backend for large values of ``nu``.
+        Large-order policy. See :func:`matern_covariance`.
 
     Returns
     -------
@@ -298,9 +304,9 @@ def matern_covariance_it(
     param,
     pairwise=False,
     *,
-    nodes: int = 192,
+    nodes: int = gnp.DEFAULT_QUADRATURE_NODES,
     t_max: float = 20.0,
-    large_nu_method: str = "quadrature",
+    large_nu_method: str = gnp.LARGE_NU_METHOD_AUTO,
 ):
     """Cross-covariance for the continuous-``nu`` Matérn kernel.
 
@@ -317,12 +323,12 @@ def matern_covariance_it(
         If True, return the vector with entries ``k(x_i, y_i)``. If False,
         return the full cross-covariance matrix.
     nodes : int, optional
-        Number of quadrature nodes used by the backend continuous-Matérn
-        implementation.
+        Base number of quadrature nodes used by the Torch backend. The NumPy
+        backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
         Upper truncation point for the quadrature rule.
     large_nu_method : str, optional
-        Method used by the backend for large values of ``nu``.
+        Large-order policy. See :func:`matern_covariance`.
 
     Returns
     -------
@@ -353,9 +359,9 @@ def matern_covariance(
     param,
     pairwise=False,
     *,
-    nodes: int = 192,
+    nodes: int = gnp.DEFAULT_QUADRATURE_NODES,
     t_max: float = 20.0,
-    large_nu_method: str = "quadrature",
+    large_nu_method: str = gnp.LARGE_NU_METHOD_AUTO,
 ):
     """Matérn covariance with continuous regularity.
 
@@ -376,12 +382,18 @@ def matern_covariance(
         If True, return elementwise covariances. If False, return a full
         covariance matrix.
     nodes : int, optional
-        Number of quadrature nodes used by the backend continuous-Matérn
-        implementation.
+        Base number of quadrature nodes used by the Torch backend. The NumPy
+        backend accepts this argument for API consistency and uses SciPy.
     t_max : float, optional
         Upper truncation point for the quadrature rule.
     large_nu_method : str, optional
-        Method used by the backend for large values of ``nu``.
+        Large-order policy. The default ``"auto"`` uses a differentiable
+        uniform expansion with the Torch backend when ``nu`` is scalar and at
+        least 70, and quadrature otherwise. The NumPy backend uses SciPy. Use
+        ``"quadrature"`` to force Torch quadrature, including at supported
+        fixed half-integer regularities. Explicit
+        ``"uniform_asymptotic"`` is Torch-only and requires scalar
+        ``nu >= 70``.
 
     Returns
     -------
@@ -390,11 +402,8 @@ def matern_covariance(
 
     Notes
     -----
-    ``large_nu_method`` can be ``"quadrature"`` or ``"half_integer_interp"``.
-    The default ``"quadrature"`` uses the backend continuous-Matérn
-    implementation for all values of ``nu``.  ``"half_integer_interp"`` uses a
-    large-``nu`` approximation based on interpolation between half-integer
-    Matérn kernels, which is faster but approximate.
+    ``"quadrature"`` is the Torch reference path used to validate the
+    automatic large-order branch.
     """
     if y is x or y is None:
         return matern_covariance_ii_or_tt(

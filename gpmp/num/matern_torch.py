@@ -15,30 +15,91 @@ import numpy as np
 import torch
 
 # Quadrature defaults.
-DEFAULT_QUADRATURE_NODES = 192
-REFERENCE_QUADRATURE_NODES = 512
+DEFAULT_QUADRATURE_NODES = 160
 
 # Half-integer closed-form detection.
 HALF_INTEGER_ATOL = 1.0e-14
 
-# Small-z regional approximation.
-SMALL_Z_SERIES_CUTOFF = 0.5
-SMALL_Z_INTEGER_MARGIN = 0.15
-SMALL_Z_SERIES_TERMS = 6
-SMALL_Z_MIN_FRACTION = 0.25
+# Extended quadrature for very small arguments.
+_QUADRATURE_SADDLE_MARGIN = 4.0
+_MAX_EXTENDED_T_MAX = 80.0
 
-# Large-z regional approximation.
-LARGE_Z_ASYMPTOTIC_CUTOFF = 30.0
-LARGE_Z_MIN_Z_OVER_NU = 3.0
-LARGE_Z_ASYMPTOTIC_TERMS = 6
-TAIL_ZERO_LOG_RHO = math.log(1.0e-12)
-
-# Large-nu interpolation.
-LARGE_NU_INTERP_THRESHOLD = 20.0
+# Large-order policies.
+LARGE_NU_UNIFORM_THRESHOLD = 70.0
+LARGE_NU_METHOD_AUTO = "auto"
 LARGE_NU_METHOD_QUADRATURE = "quadrature"
-LARGE_NU_METHOD_HALF_INTEGER_INTERP = "half_integer_interp"
+LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC = "uniform_asymptotic"
 
 _LOG2 = 0.693147180559945309417232121458176568
+_LOG_PI_OVER_2 = 0.451582705289454864726195229894882143
+# Debye-polynomial coefficients from the SLATEC DASYIK implementation.
+_UNIFORM_ASYMPTOTIC_COEFFICIENTS = (
+    -2.08333333333333e-01,
+    1.25000000000000e-01,
+    3.34201388888889e-01,
+    -4.01041666666667e-01,
+    7.03125000000000e-02,
+    -1.02581259645062e00,
+    1.84646267361111e00,
+    -8.91210937500000e-01,
+    7.32421875000000e-02,
+    4.66958442342625e00,
+    -1.12070026162230e01,
+    8.78912353515625e00,
+    -2.36408691406250e00,
+    1.12152099609375e-01,
+    -2.82120725582002e01,
+    8.46362176746007e01,
+    -9.18182415432400e01,
+    4.25349987453885e01,
+    -7.36879435947963e00,
+    2.27108001708984e-01,
+    2.12570130039217e02,
+    -7.65252468141182e02,
+    1.05999045252800e03,
+    -6.99579627376133e02,
+    2.18190511744212e02,
+    -2.64914304869516e01,
+    5.72501420974731e-01,
+    -1.91945766231841e03,
+    8.06172218173731e03,
+    -1.35865500064341e04,
+    1.16553933368645e04,
+    -5.30564697861340e03,
+    1.20090291321635e03,
+    -1.08090919788395e02,
+    1.72772750258446e00,
+    2.02042913309661e04,
+    -9.69805983886375e04,
+    1.92547001232532e05,
+    -2.03400177280416e05,
+    1.22200464983017e05,
+    -4.11926549688976e04,
+    7.10951430248936e03,
+    -4.93915304773088e02,
+    6.07404200127348e00,
+    -2.42919187900551e05,
+    1.31176361466298e06,
+    -2.99801591853811e06,
+    3.76327129765640e06,
+    -2.81356322658653e06,
+    1.26836527332162e06,
+    -3.31645172484564e05,
+    4.52187689813627e04,
+    -2.49983048181121e03,
+    2.43805296995561e01,
+    3.28446985307204e06,
+    -1.97068191184322e07,
+    5.09526024926646e07,
+    -7.41051482115327e07,
+    6.63445122747290e07,
+    -3.75671766607634e07,
+    1.32887671664218e07,
+    -2.78561812808645e06,
+    3.08186404612662e05,
+    -1.38860897537170e04,
+    1.10017140269247e02,
+)
 _NODE_CACHE: dict[
     tuple[int, float, torch.dtype, str], tuple[torch.Tensor, torch.Tensor]
 ] = {}
@@ -69,6 +130,47 @@ def _quadrature_nodes(
 
 def _node_view(values: torch.Tensor, target_ndim: int) -> torch.Tensor:
     return values.reshape((values.numel(),) + (1,) * target_ndim)
+
+
+def _quadrature_settings(
+    orders: torch.Tensor,
+    z: torch.Tensor,
+    *,
+    nodes: int,
+    t_max: float,
+) -> tuple[int, float]:
+    """Resolve interval length and node count from saddle location and width."""
+
+    orders_b, z_b = torch.broadcast_tensors(orders, z)
+    if torch.any(z_b <= 0.0):
+        raise ValueError("quadrature requires positive z")
+
+    saddle = torch.asinh(torch.abs(orders_b) / z_b)
+    required_t_max = float(torch.max(saddle).detach().cpu()) + _QUADRATURE_SADDLE_MARGIN
+    if not math.isfinite(required_t_max):
+        raise ValueError(
+            "positive z is too small for the supported quadrature interval; "
+            "rescale the inputs or increase their numerical separation"
+        )
+
+    interval_extended = required_t_max > t_max
+    effective_t_max = (
+        float(math.ceil(required_t_max)) if interval_extended else float(t_max)
+    )
+    if interval_extended and effective_t_max > _MAX_EXTENDED_T_MAX:
+        raise ValueError(
+            "positive z is too small for the supported quadrature interval; "
+            "rescale the inputs or increase their numerical separation"
+        )
+
+    max_order = max(float(torch.max(torch.abs(orders_b)).detach().cpu()), 1.0)
+    min_nodes = math.ceil(2.0 * effective_t_max * math.sqrt(max_order))
+    effective_nodes = max(int(nodes), min_nodes)
+    if interval_extended:
+        effective_nodes = max(2 * int(nodes), effective_nodes)
+    if effective_nodes > int(nodes):
+        effective_nodes = 16 * math.ceil(effective_nodes / 16)
+    return effective_nodes, effective_t_max
 
 
 def _log_cosh(z: torch.Tensor) -> torch.Tensor:
@@ -185,97 +287,148 @@ def _half_integer_squared_aux(
     }
 
 
-def _validate_large_nu_method(method: str) -> str:
-    if method not in (LARGE_NU_METHOD_QUADRATURE, LARGE_NU_METHOD_HALF_INTEGER_INTERP):
+def _use_uniform_asymptotic(nu: torch.Tensor, method: str) -> bool:
+    if method not in (
+        LARGE_NU_METHOD_AUTO,
+        LARGE_NU_METHOD_QUADRATURE,
+        LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC,
+    ):
         raise ValueError(
-            "large_nu_method must be 'quadrature' or 'half_integer_interp'"
+            "large_nu_method must be 'auto', 'quadrature', "
+            "or 'uniform_asymptotic'"
         )
-    return method
-
-
-def _large_nu_interp_is_active(nu: torch.Tensor, method: str) -> bool:
-    if method != LARGE_NU_METHOD_HALF_INTEGER_INTERP:
+    if method == LARGE_NU_METHOD_QUADRATURE:
         return False
-    if nu.numel() != 1:
-        return False
-    return bool(nu.detach().reshape(()).item() >= LARGE_NU_INTERP_THRESHOLD)
 
-
-def _adjacent_half_integer_knots(nu: torch.Tensor) -> torch.Tensor:
-    nu_value = float(nu.detach().reshape(()).item())
-    lower_p = math.floor(nu_value - 0.5)
-    ps = [max(0, lower_p), max(0, lower_p + 1)]
-    return torch.as_tensor(
-        [float(p) + 0.5 for p in ps],
-        dtype=nu.dtype,
-        device=nu.device,
+    eligible = nu.numel() == 1 and bool(
+        nu.detach().reshape(()).item() >= LARGE_NU_UNIFORM_THRESHOLD
     )
+    if method == LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC and not eligible:
+        raise ValueError(
+            "uniform_asymptotic requires scalar nu >= "
+            f"{LARGE_NU_UNIFORM_THRESHOLD:g}"
+        )
+    return eligible
 
 
-def _half_integer_squared_value_and_dq(
-    q: torch.Tensor,
-    nu_half: torch.Tensor,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    p = int(round(float(nu_half.detach().item()) - 0.5))
-    if p < 0:
-        raise ValueError("half-integer knot must be positive")
-
-    zero = q == 0.0
-    z = torch.sqrt((2.0 * nu_half) * q)
-    poly = torch.ones_like(q)
-    dpoly_dz = torch.zeros_like(q)
-    z_power = torch.ones_like(q)
-    coeff = 1.0
-    for j in range(1, p + 1):
-        coeff *= 2.0 * (p - j + 1) / (j * (2 * p - j + 1))
-        z_power = z_power * z
-        poly = poly + coeff * z_power
-        safe_z = torch.where(zero, torch.ones_like(z), z)
-        dpoly_dz = dpoly_dz + float(j) * coeff * z_power / safe_z
-
-    rho = torch.exp(-z) * poly
-    drho_dz = torch.exp(-z) * (dpoly_dz - poly)
-    safe_z = torch.where(zero, torch.ones_like(z), z)
-    drho_dq = drho_dz * nu_half / safe_z
-    drho_dq = torch.where(zero, torch.zeros_like(drho_dq), drho_dq)
-    return rho, drho_dq
-
-
-def _large_nu_half_integer_interp_aux_tensors(
+def _large_nu_uniform_aux_tensors(
     q: torch.Tensor,
     nu: torch.Tensor,
 ) -> dict[str, torch.Tensor]:
+    """Evaluate the normalized Matérn kernel by a uniform large-order expansion."""
+
     if torch.any(q < 0):
         raise ValueError("q must be nonnegative")
     if torch.any(nu <= 0):
         raise ValueError("nu must be positive")
     if nu.numel() != 1:
-        raise ValueError("large-nu interpolation requires scalar nu")
+        raise ValueError("uniform large-order expansion requires scalar nu")
 
     q_b, _ = torch.broadcast_tensors(q, nu)
-    q_flat = q_b.reshape(-1)
     out_shape = q_b.shape
+    q_flat = q_b.reshape(-1)
     nu0 = nu.reshape(())
-    knots = _adjacent_half_integer_knots(nu0)
-    low, high = knots[0], knots[1]
-    width = high - low
-    weight_high = (nu0 - low) / width
-    weight_low = 1.0 - weight_high
-
-    rho_low, drho_dq_low = _half_integer_squared_value_and_dq(q_flat, low)
-    rho_high, drho_dq_high = _half_integer_squared_value_and_dq(q_flat, high)
-    rho = weight_low * rho_low + weight_high * rho_high
-    drho_dq = weight_low * drho_dq_low + weight_high * drho_dq_high
-    drho_dnu = (rho_high - rho_low) / width
-
     zero = q_flat == 0.0
-    rho = torch.where(zero, torch.ones_like(rho), rho)
-    drho_dq = torch.where(zero, torch.zeros_like(drho_dq), drho_dq)
-    drho_dnu = torch.where(zero, torch.zeros_like(drho_dnu), drho_dnu)
+    safe_q = torch.where(zero, torch.ones_like(q_flat), q_flat)
+    z = torch.sqrt(2.0 * nu0 * safe_q)
+
+    u = z / nu0
+    u_z = 1.0 / nu0
+    u_nu = -u / nu0
+    ra = torch.sqrt(1.0 + u.square())
+    ra_z = (u / ra) * u_z
+    ra_nu = (u / ra) * u_nu
+    gln = torch.asinh(1.0 / u)
+    gln_z = -u_z / (u * ra)
+    gln_nu = -u_nu / (u * ra)
+    h = 1.0 / (u + ra)
+    h_z = -h.square() * (u_z + ra_z)
+    h_nu = -h.square() * (u_nu + ra_nu)
+    arg = nu0 * (gln - h)
+    arg_z = nu0 * (gln_z - h_z)
+    arg_nu = gln - h + nu0 * (gln_nu - h_nu)
+
+    v = 1.0 / ra
+    v_z = -v.square() * ra_z
+    v_nu = -v.square() * ra_nu
+    v2 = v.square()
+    v2_z = 2.0 * v * v_z
+    v2_nu = 2.0 * v * v_nu
+    tau = -v / nu0
+    tau_z = -v_z / nu0
+    tau_nu = -v_nu / nu0 + v / nu0.square()
+
+    series = torch.ones_like(z)
+    series_z = torch.zeros_like(z)
+    series_nu = torch.zeros_like(z)
+    power = torch.ones_like(z)
+    power_z = torch.zeros_like(z)
+    power_nu = torch.zeros_like(z)
+    coefficient_index = 0
+    for degree in range(2, 12):
+        polynomial = torch.as_tensor(
+            _UNIFORM_ASYMPTOTIC_COEFFICIENTS[coefficient_index],
+            dtype=z.dtype,
+            device=z.device,
+        )
+        polynomial_z = torch.zeros_like(z)
+        polynomial_nu = torch.zeros_like(z)
+        coefficient_index += 1
+        for _ in range(2, degree + 1):
+            previous_polynomial = polynomial
+            polynomial = (
+                previous_polynomial * v2
+                + _UNIFORM_ASYMPTOTIC_COEFFICIENTS[coefficient_index]
+            )
+            polynomial_z = polynomial_z * v2 + previous_polynomial * v2_z
+            polynomial_nu = polynomial_nu * v2 + previous_polynomial * v2_nu
+            coefficient_index += 1
+
+        previous_power = power
+        power = previous_power * tau
+        power_z = power_z * tau + previous_power * tau_z
+        power_nu = power_nu * tau + previous_power * tau_nu
+        series = series + power * polynomial
+        series_z = series_z + power_z * polynomial + power * polynomial_z
+        series_nu = series_nu + power_nu * polynomial + power * polynomial_nu
+
+    log_kve = (
+        arg
+        + torch.log(series)
+        + 0.5 * (_LOG_PI_OVER_2 + torch.log(v) - torch.log(nu0))
+    )
+    dlogk_dz = arg_z + series_z / series + 0.5 * v_z / v
+    dlogk_dnu = (
+        arg_nu
+        + series_nu / series
+        + 0.5 * (v_nu / v - 1.0 / nu0)
+    )
+
+    log_rho = (
+        (1.0 - nu0) * _LOG2
+        - torch.lgamma(nu0)
+        + nu0 * torch.log(z)
+        - z
+        + log_kve
+    )
+    dlogrho_dz = nu0 / z - 1.0 + dlogk_dz
+    partial_dlogrho_dnu = (
+        -_LOG2 - torch.digamma(nu0) + torch.log(z) + dlogk_dnu
+    )
+    rho = torch.exp(log_rho)
+    drho_dz = rho * dlogrho_dz
+    partial_drho_dnu = rho * partial_dlogrho_dnu
+    drho_dq = drho_dz * nu0 / z
+    drho_dnu = partial_drho_dnu + drho_dz * z / (2.0 * nu0)
+
     return {
-        "rho": rho.reshape(out_shape),
-        "drho_dq": drho_dq.reshape(out_shape),
-        "drho_dnu": drho_dnu.reshape(out_shape),
+        "rho": torch.where(zero, torch.ones_like(rho), rho).reshape(out_shape),
+        "drho_dq": torch.where(zero, torch.zeros_like(drho_dq), drho_dq).reshape(
+            out_shape
+        ),
+        "drho_dnu": torch.where(
+            zero, torch.zeros_like(drho_dnu), drho_dnu
+        ).reshape(out_shape),
     }
 
 
@@ -295,9 +448,10 @@ def _log_besselke_quadrature(
     """
 
     nu_b, z_b = torch.broadcast_tensors(nu, z)
-    q_nodes, log_weights = _quadrature_nodes(
-        int(nodes), float(t_max), z_b.dtype, z_b.device
+    nodes, t_max = _quadrature_settings(
+        nu_b, z_b, nodes=int(nodes), t_max=float(t_max)
     )
+    q_nodes, log_weights = _quadrature_nodes(nodes, t_max, z_b.dtype, z_b.device)
     t = _node_view(q_nodes, nu_b.dim())
     log_w = _node_view(log_weights, nu_b.dim())
     log_terms = (
@@ -315,9 +469,11 @@ def _log_besselke_orders(
     nodes: int,
     t_max: float,
 ) -> torch.Tensor:
-    q_nodes, log_weights = _quadrature_nodes(
-        int(nodes), float(t_max), z.dtype, z.device
+    z_orders = z.reshape((1,) + tuple(z.shape))
+    nodes, t_max = _quadrature_settings(
+        orders, z_orders, nodes=int(nodes), t_max=float(t_max)
     )
+    q_nodes, log_weights = _quadrature_nodes(nodes, t_max, z.dtype, z.device)
     t = _node_view(q_nodes, orders.dim())
     log_w = _node_view(log_weights, orders.dim())
     z_view = z.reshape((1, 1) + tuple(z.shape))
@@ -334,9 +490,10 @@ def _log_dkve_dnu_quadrature(
     nodes: int,
     t_max: float,
 ) -> torch.Tensor:
-    q_nodes, log_weights = _quadrature_nodes(
-        int(nodes), float(t_max), z.dtype, z.device
+    nodes, t_max = _quadrature_settings(
+        nu, z, nodes=int(nodes), t_max=float(t_max)
     )
+    q_nodes, log_weights = _quadrature_nodes(nodes, t_max, z.dtype, z.device)
     t = _node_view(q_nodes, nu.dim())
     log_w = _node_view(log_weights, nu.dim())
     nu_view = nu.unsqueeze(0)
@@ -357,9 +514,10 @@ def _scalar_nu_log_besselke_quadrature(
     nodes: int,
     t_max: float,
 ) -> torch.Tensor:
-    q_nodes, log_weights = _quadrature_nodes(
-        int(nodes), float(t_max), z.dtype, z.device
+    nodes, t_max = _quadrature_settings(
+        nu, z, nodes=int(nodes), t_max=float(t_max)
     )
+    q_nodes, log_weights = _quadrature_nodes(nodes, t_max, z.dtype, z.device)
     t = q_nodes.reshape(-1, 1)
     log_w = log_weights.reshape(-1, 1)
     base = log_w - z.reshape(1, -1) * (torch.cosh(t) - 1.0)
@@ -374,140 +532,27 @@ def _scalar_nu_log_besselke_aux_quadrature(
     nodes: int,
     t_max: float,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    q_nodes, log_weights = _quadrature_nodes(
-        int(nodes), float(t_max), z.dtype, z.device
+    orders = torch.stack((nu.reshape(()), nu.reshape(()) - 1.0))
+    nodes, t_max = _quadrature_settings(
+        orders.reshape(-1, 1), z.reshape(1, -1), nodes=int(nodes), t_max=float(t_max)
     )
+    q_nodes, log_weights = _quadrature_nodes(nodes, t_max, z.dtype, z.device)
     t = q_nodes.reshape(-1, 1)
     log_w = log_weights.reshape(-1, 1)
     nu0 = nu.reshape(())
     base = log_w - z.reshape(1, -1) * (torch.cosh(t) - 1.0)
-    log_kve = torch.logsumexp(base + _log_cosh(nu0 * t), dim=0)
-    log_kve_minus = torch.logsumexp(base + _log_cosh((nu0 - 1.0) * t), dim=0)
-    log_dkve_dnu = torch.logsumexp(
-        base + torch.log(t) + _log_sinh_abs_from_abs(torch.abs(nu0 * t)),
+    nu_t = nu0 * t
+    log_cosh_nu = _log_cosh(nu_t)
+    log_terms = base + log_cosh_nu
+    log_kve = torch.logsumexp(log_terms, dim=0)
+    normalized_weights = torch.exp(log_terms - log_kve.unsqueeze(0))
+    kminus_over_k = torch.sum(
+        normalized_weights
+        * torch.exp(_log_cosh((nu0 - 1.0) * t) - log_cosh_nu),
         dim=0,
     )
-    return log_kve, log_kve_minus, log_dkve_dnu
-
-
-def _small_z_series_mask(nu: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
-    distance_to_integer = torch.abs(nu - torch.round(nu))
-    return (
-        (z > 0.0)
-        & (z <= SMALL_Z_SERIES_CUTOFF)
-        & (distance_to_integer >= SMALL_Z_INTEGER_MARGIN)
-    )
-
-
-def _small_z_series_is_worthwhile(small: torch.Tensor, active: torch.Tensor) -> bool:
-    small_count = torch.count_nonzero(small)
-    if not bool(small_count):
-        return False
-    active_count = torch.count_nonzero(active)
-    return bool(
-        small_count.to(torch.float64)
-        >= SMALL_Z_MIN_FRACTION * active_count.to(torch.float64)
-    )
-
-
-def _small_z_matern_series(
-    nu: torch.Tensor,
-    z: torch.Tensor,
-    *,
-    terms: int = SMALL_Z_SERIES_TERMS,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return rho, d rho / d z, and partial d rho / d nu at fixed z."""
-
-    q = 0.25 * z.square()
-    inv_z = 1.0 / z
-
-    s1 = torch.ones_like(z)
-    ds1_dz = torch.zeros_like(z)
-    ds1_dnu = torch.zeros_like(z)
-    term1 = torch.ones_like(z)
-    h1 = torch.zeros_like(z)
-
-    s2 = torch.ones_like(z)
-    ds2_dz = torch.zeros_like(z)
-    ds2_dnu = torch.zeros_like(z)
-    term2 = torch.ones_like(z)
-    h2 = torch.zeros_like(z)
-
-    for k in range(1, int(terms) + 1):
-        k_float = float(k)
-        term1 = term1 * q / (k_float * (k_float - nu))
-        h1 = h1 + 1.0 / (k_float - nu)
-        s1 = s1 + term1
-        ds1_dz = ds1_dz + term1 * (2.0 * k_float) * inv_z
-        ds1_dnu = ds1_dnu + term1 * h1
-
-        term2 = term2 * q / (k_float * (k_float + nu))
-        h2 = h2 - 1.0 / (k_float + nu)
-        s2 = s2 + term2
-        ds2_dz = ds2_dz + term2 * (2.0 * k_float) * inv_z
-        ds2_dnu = ds2_dnu + term2 * h2
-
-    sin_pi_nu = torch.sin(math.pi * nu)
-    cot_pi_nu = torch.cos(math.pi * nu) / sin_pi_nu
-    log_z_over_2 = torch.log(z) - _LOG2
-    coefficient = (
-        -math.pi
-        / (nu * sin_pi_nu * torch.exp(2.0 * torch.lgamma(nu)))
-        * torch.exp(2.0 * nu * log_z_over_2)
-    )
-    dcoef_dz = coefficient * (2.0 * nu) * inv_z
-    dcoef_dnu = coefficient * (
-        -1.0 / nu - math.pi * cot_pi_nu - 2.0 * torch.digamma(nu) + 2.0 * log_z_over_2
-    )
-
-    rho = s1 + coefficient * s2
-    drho_dz = ds1_dz + dcoef_dz * s2 + coefficient * ds2_dz
-    partial_drho_dnu = ds1_dnu + dcoef_dnu * s2 + coefficient * ds2_dnu
-    return rho, drho_dz, partial_drho_dnu
-
-
-def _large_z_asymptotic(
-    nu: torch.Tensor,
-    z: torch.Tensor,
-    *,
-    terms: int = LARGE_Z_ASYMPTOTIC_TERMS,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return rho, d rho / dz, partial d rho / dnu, and log rho."""
-
-    mu = 4.0 * nu.square()
-    inv_z = 1.0 / z
-    poly = torch.ones_like(z)
-    dpoly_dz = torch.zeros_like(z)
-    dpoly_dnu = torch.zeros_like(z)
-    coeff = torch.ones_like(z)
-    dcoeff_dnu = torch.zeros_like(z)
-
-    for k in range(1, int(terms) + 1):
-        k_float = float(k)
-        factor = (mu - float((2 * k - 1) ** 2)) / (8.0 * k_float)
-        dfactor_dnu = nu / k_float
-        dcoeff_dnu = dcoeff_dnu * factor + coeff * dfactor_dnu
-        coeff = coeff * factor
-        z_power = inv_z**k
-        poly = poly + coeff * z_power
-        dpoly_dz = dpoly_dz - k_float * coeff * z_power * inv_z
-        dpoly_dnu = dpoly_dnu + dcoeff_dnu * z_power
-
-    log_poly = torch.log(poly)
-    dlogpoly_dz = dpoly_dz / poly
-    dlogpoly_dnu = dpoly_dnu / poly
-    log_rho = (
-        (1.0 - nu) * _LOG2
-        - torch.lgamma(nu)
-        + nu * torch.log(z)
-        - z
-        + 0.5 * (math.log(math.pi) - _LOG2 - torch.log(z))
-        + log_poly
-    )
-    rho = torch.exp(log_rho)
-    dlogrho_dz = -1.0 + (nu - 0.5) * inv_z + dlogpoly_dz
-    partial_dlogrho_dnu = -_LOG2 - torch.digamma(nu) + torch.log(z) + dlogpoly_dnu
-    return rho, rho * dlogrho_dz, rho * partial_dlogrho_dnu, log_rho
+    dlogk_dnu = torch.sum(normalized_weights * t * torch.tanh(nu_t), dim=0)
+    return log_kve, kminus_over_k, dlogk_dnu
 
 
 def _matern_correlation_from_z(
@@ -525,7 +570,10 @@ def _matern_correlation_from_z(
     nu_b, z_b = torch.broadcast_tensors(nu, z)
     if nu.numel() == 1:
         return _matern_correlation_from_z_scalar_nu(
-            nu, z_b, nodes=int(nodes), t_max=float(t_max)
+            nu,
+            z_b,
+            nodes=int(nodes),
+            t_max=float(t_max),
         )
 
     out_shape = z_b.shape
@@ -534,30 +582,9 @@ def _matern_correlation_from_z(
     rho = torch.empty_like(z_flat)
 
     zero = z_flat == 0.0
-    active = ~zero
     rho[zero] = 1.0
 
-    small = _small_z_series_mask(nu_flat, z_flat)
-    if not _small_z_series_is_worthwhile(small, active):
-        small = torch.zeros_like(small)
-    if torch.any(small):
-        rho[small] = _small_z_matern_series(nu_flat[small], z_flat[small])[0]
-
-    remaining = ~(zero | small)
-    large = (
-        remaining
-        & (z_flat >= LARGE_Z_ASYMPTOTIC_CUTOFF)
-        & (z_flat >= LARGE_Z_MIN_Z_OVER_NU * nu_flat)
-    )
-    if torch.any(large):
-        rho_l, _, _, log_rho_l = _large_z_asymptotic(nu_flat[large], z_flat[large])
-        rho[large] = torch.where(
-            log_rho_l < TAIL_ZERO_LOG_RHO,
-            torch.zeros_like(rho_l),
-            rho_l,
-        )
-
-    quad = ~(zero | small | large)
+    quad = ~zero
     if torch.any(quad):
         nu_q = nu_flat[quad]
         z_q = z_flat[quad]
@@ -587,30 +614,9 @@ def _matern_correlation_from_z_scalar_nu(
     rho = torch.empty_like(z_flat)
 
     zero = z_flat == 0.0
-    active = ~zero
     rho[zero] = 1.0
 
-    small = _small_z_series_mask(nu0, z_flat)
-    if not _small_z_series_is_worthwhile(small, active):
-        small = torch.zeros_like(small)
-    if torch.any(small):
-        rho[small] = _small_z_matern_series(nu0, z_flat[small])[0]
-
-    remaining = ~(zero | small)
-    large = (
-        remaining
-        & (z_flat >= LARGE_Z_ASYMPTOTIC_CUTOFF)
-        & (z_flat >= LARGE_Z_MIN_Z_OVER_NU * nu0)
-    )
-    if torch.any(large):
-        rho_l, _, _, log_rho_l = _large_z_asymptotic(nu0, z_flat[large])
-        rho[large] = torch.where(
-            log_rho_l < TAIL_ZERO_LOG_RHO,
-            torch.zeros_like(rho_l),
-            rho_l,
-        )
-
-    quad = ~(zero | small | large)
+    quad = ~zero
     if torch.any(quad):
         z_q = z_flat[quad]
         log_kve = _scalar_nu_log_besselke_quadrature(nu0, z_q, nodes=nodes, t_max=t_max)
@@ -641,7 +647,10 @@ def _matern_correlation_z_aux_tensors(
     nu_b, z_b = torch.broadcast_tensors(nu, z)
     if nu.numel() == 1:
         return _matern_correlation_z_aux_tensors_scalar_nu(
-            nu, z_b, nodes=int(nodes), t_max=float(t_max)
+            nu,
+            z_b,
+            nodes=int(nodes),
+            t_max=float(t_max),
         )
 
     out_shape = z_b.shape
@@ -653,45 +662,11 @@ def _matern_correlation_z_aux_tensors(
     partial_drho_dnu = torch.empty_like(z_flat)
 
     zero = z_flat == 0.0
-    active = ~zero
     rho[zero] = 1.0
     drho_dz[zero] = 0.0
     partial_drho_dnu[zero] = 0.0
 
-    small = _small_z_series_mask(nu_flat, z_flat)
-    if not _small_z_series_is_worthwhile(small, active):
-        small = torch.zeros_like(small)
-    if torch.any(small):
-        nu_s = nu_flat[small]
-        z_s = z_flat[small]
-        rho_s, drho_dz_s, partial_drho_dnu_s = _small_z_matern_series(nu_s, z_s)
-        rho[small] = rho_s
-        drho_dz[small] = drho_dz_s
-        partial_drho_dnu[small] = partial_drho_dnu_s
-
-    remaining = ~(zero | small)
-    large = (
-        remaining
-        & (z_flat >= LARGE_Z_ASYMPTOTIC_CUTOFF)
-        & (z_flat >= LARGE_Z_MIN_Z_OVER_NU * nu_flat)
-    )
-    if torch.any(large):
-        nu_l = nu_flat[large]
-        z_l = z_flat[large]
-        rho_l, drho_dz_l, partial_drho_dnu_l, log_rho_l = _large_z_asymptotic(nu_l, z_l)
-        tail_zero = log_rho_l < TAIL_ZERO_LOG_RHO
-        rho_l = torch.where(tail_zero, torch.zeros_like(rho_l), rho_l)
-        drho_dz_l = torch.where(tail_zero, torch.zeros_like(drho_dz_l), drho_dz_l)
-        partial_drho_dnu_l = torch.where(
-            tail_zero,
-            torch.zeros_like(partial_drho_dnu_l),
-            partial_drho_dnu_l,
-        )
-        rho[large] = rho_l
-        drho_dz[large] = drho_dz_l
-        partial_drho_dnu[large] = partial_drho_dnu_l
-
-    quad = ~(zero | small | large)
+    quad = ~zero
     if torch.any(quad):
         nu_q = nu_flat[quad]
         z_q = z_flat[quad]
@@ -742,48 +717,16 @@ def _matern_correlation_z_aux_tensors_scalar_nu(
     partial_drho_dnu = torch.empty_like(z_flat)
 
     zero = z_flat == 0.0
-    active = ~zero
     rho[zero] = 1.0
     drho_dz[zero] = 0.0
     partial_drho_dnu[zero] = 0.0
 
-    small = _small_z_series_mask(nu0, z_flat)
-    if not _small_z_series_is_worthwhile(small, active):
-        small = torch.zeros_like(small)
-    if torch.any(small):
-        z_s = z_flat[small]
-        rho_s, drho_dz_s, partial_drho_dnu_s = _small_z_matern_series(nu0, z_s)
-        rho[small] = rho_s
-        drho_dz[small] = drho_dz_s
-        partial_drho_dnu[small] = partial_drho_dnu_s
-
-    remaining = ~(zero | small)
-    large = (
-        remaining
-        & (z_flat >= LARGE_Z_ASYMPTOTIC_CUTOFF)
-        & (z_flat >= LARGE_Z_MIN_Z_OVER_NU * nu0)
-    )
-    if torch.any(large):
-        z_l = z_flat[large]
-        rho_l, drho_dz_l, partial_drho_dnu_l, log_rho_l = _large_z_asymptotic(nu0, z_l)
-        tail_zero = log_rho_l < TAIL_ZERO_LOG_RHO
-        rho[large] = torch.where(tail_zero, torch.zeros_like(rho_l), rho_l)
-        drho_dz[large] = torch.where(tail_zero, torch.zeros_like(drho_dz_l), drho_dz_l)
-        partial_drho_dnu[large] = torch.where(
-            tail_zero,
-            torch.zeros_like(partial_drho_dnu_l),
-            partial_drho_dnu_l,
-        )
-
-    quad = ~(zero | small | large)
+    quad = ~zero
     if torch.any(quad):
         z_q = z_flat[quad]
-        log_kve, log_kve_minus, log_dkve_dnu = _scalar_nu_log_besselke_aux_quadrature(
+        log_kve, kminus_over_k, dlogk_dnu = _scalar_nu_log_besselke_aux_quadrature(
             nu0, z_q, nodes=nodes, t_max=t_max
         )
-
-        kminus_over_k = torch.exp(log_kve_minus - log_kve)
-        dlogk_dnu = torch.exp(log_dkve_dnu - log_kve)
         log_rho = (
             (1.0 - nu0) * _LOG2
             - torch.lgamma(nu0)
@@ -821,7 +764,12 @@ def _matern_correlation_squared_aux_tensors(
 
     q_b, nu_b = torch.broadcast_tensors(q, nu)
     z = torch.sqrt(2.0 * nu_b * q_b)
-    aux = _matern_correlation_z_aux_tensors(nu, z, nodes=int(nodes), t_max=float(t_max))
+    aux = _matern_correlation_z_aux_tensors(
+        nu,
+        z,
+        nodes=int(nodes),
+        t_max=float(t_max),
+    )
     zero = z == 0.0
     safe_z = torch.where(zero, torch.ones_like(z), z)
     drho_dq = aux["drho_dz"] * nu_b / safe_z
@@ -850,28 +798,33 @@ class _MaternCorrelationSquaredDistanceFunction(torch.autograd.Function):
         nodes: int,
         t_max: float,
         half_integer_code: int,
-        large_nu_method: str,
+        use_uniform_asymptotic: bool,
     ) -> torch.Tensor:
-        large_nu_method = _validate_large_nu_method(str(large_nu_method))
         if not (ctx.needs_input_grad[0] or ctx.needs_input_grad[1]):
             if half_integer_code:
                 return _half_integer_squared_closed_form(q, int(half_integer_code))
-            if _large_nu_interp_is_active(nu, large_nu_method):
-                return _large_nu_half_integer_interp_aux_tensors(q, nu)["rho"]
+            if use_uniform_asymptotic:
+                return _large_nu_uniform_aux_tensors(q, nu)["rho"]
             q_b, nu_b = torch.broadcast_tensors(q, nu)
             z = torch.sqrt(2.0 * nu_b * q_b)
             return _matern_correlation_from_z(
-                nu, z, nodes=int(nodes), t_max=float(t_max)
+                nu,
+                z,
+                nodes=int(nodes),
+                t_max=float(t_max),
             )
 
         if half_integer_code and not ctx.needs_input_grad[1]:
             q_b, _ = torch.broadcast_tensors(q, nu)
             aux = _half_integer_squared_aux(q_b, int(half_integer_code))
-        elif _large_nu_interp_is_active(nu, large_nu_method):
-            aux = _large_nu_half_integer_interp_aux_tensors(q, nu)
+        elif use_uniform_asymptotic:
+            aux = _large_nu_uniform_aux_tensors(q, nu)
         else:
             aux = _matern_correlation_squared_aux_tensors(
-                q, nu, nodes=int(nodes), t_max=float(t_max)
+                q,
+                nu,
+                nodes=int(nodes),
+                t_max=float(t_max),
             )
         ctx.q_shape = q.shape
         ctx.nu_shape = nu.shape
@@ -899,15 +852,18 @@ def matern_correlation_from_squared_distance(
     *,
     nodes: int = DEFAULT_QUADRATURE_NODES,
     t_max: float = 20.0,
-    large_nu_method: str = LARGE_NU_METHOD_QUADRATURE,
+    large_nu_method: str = LARGE_NU_METHOD_AUTO,
 ) -> torch.Tensor:
     """Evaluate the normalized Matérn correlation from squared distance.
 
-    ``q`` is the nonnegative squared scaled distance.  At ``q == 0`` the
+    ``q`` is the nonnegative squared scaled distance. At ``q == 0`` the
     backward pass uses the covariance-diagonal convention ``d rho / d q = 0``.
+    ``large_nu_method="auto"`` uses the uniform large-order expansion for
+    scalar ``nu >= 70`` and quadrature otherwise. Explicit
+    ``"quadrature"`` also bypasses the fixed half-integer shortcuts. Explicit
+    ``"uniform_asymptotic"`` requires scalar ``nu >= 70``.
     """
 
-    large_nu_method = _validate_large_nu_method(large_nu_method)
     dtype = _floating_dtype(q, nu)
     device = _device_from(q, nu)
     q_t = _as_floating_tensor(q, dtype=dtype, device=device)
@@ -917,8 +873,13 @@ def matern_correlation_from_squared_distance(
         raise ValueError("q must be nonnegative")
     if torch.any(nu_t <= 0):
         raise ValueError("nu must be positive")
+    use_uniform_asymptotic = _use_uniform_asymptotic(nu_t, large_nu_method)
 
-    half_integer_code = _fixed_half_integer_code(nu, nu_t)
+    half_integer_code = (
+        0
+        if large_nu_method == LARGE_NU_METHOD_QUADRATURE
+        else _fixed_half_integer_code(nu, nu_t)
+    )
     if half_integer_code and not (q_t.requires_grad or nu_t.requires_grad):
         return _half_integer_squared_closed_form(q_t, half_integer_code)
     if nu_t.requires_grad:
@@ -930,7 +891,7 @@ def matern_correlation_from_squared_distance(
         int(nodes),
         float(t_max),
         int(half_integer_code),
-        large_nu_method,
+        bool(use_uniform_asymptotic),
     )
 
 
@@ -941,8 +902,8 @@ def _custom_sqrt(x: torch.Tensor) -> torch.Tensor:
 
 __all__ = [
     "DEFAULT_QUADRATURE_NODES",
-    "REFERENCE_QUADRATURE_NODES",
+    "LARGE_NU_METHOD_AUTO",
     "LARGE_NU_METHOD_QUADRATURE",
-    "LARGE_NU_METHOD_HALF_INTEGER_INTERP",
+    "LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC",
     "matern_correlation_from_squared_distance",
 ]
