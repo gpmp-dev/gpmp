@@ -15,6 +15,15 @@ import gpmp.num as gnp
 from .linalg import compute_contrast_matrix, compute_contrast_covariance
 
 
+def _connected_inf(reference):
+    return gnp.sum(reference) * 0.0 + gnp.inf
+
+
+def _is_linalg_exception(exc):
+    is_linalg_exception = getattr(gnp, "_is_linalg_exception", None)
+    return callable(is_linalg_exception) and is_linalg_exception(exc)
+
+
 def negative_log_likelihood_zero_mean(model, covparam, xi, zi):
     """Computes the negative log-likelihood of the Gaussian process model with zero
     mean.
@@ -44,8 +53,10 @@ def negative_log_likelihood_zero_mean(model, covparam, xi, zi):
     n = K.shape[0]
     try:
         Kinv_zi, C = gnp.cholesky_solve(K, zi)
-    except RuntimeError:
-        return gnp.safe_inf()
+    except Exception as exc:
+        if _is_linalg_exception(exc):
+            return _connected_inf(covparam)
+        raise
     norm2 = gnp.einsum("i..., i...", zi, Kinv_zi)
     ldetK = 2.0 * gnp.sum(gnp.log(gnp.diag(C)))
     L = 0.5 * (n * gnp.log(2.0 * gnp.pi) + ldetK + norm2)
@@ -120,8 +131,10 @@ def negative_log_restricted_likelihood(model, covparam, xi, zi):
     G = compute_contrast_covariance(W, K)  # (n-q, n-q)
     try:
         WKWinv_Wzi, C = gnp.cholesky_solve(G, Wzi)
-    except RuntimeError:
-        return gnp.safe_inf()
+    except Exception as exc:
+        if _is_linalg_exception(exc):
+            return _connected_inf(covparam)
+        raise
     norm2 = gnp.einsum("i..., i...", Wzi, WKWinv_Wzi)
     ldetWKW = 2.0 * gnp.sum(gnp.log(gnp.diag(C)))
     n, q = P.shape
