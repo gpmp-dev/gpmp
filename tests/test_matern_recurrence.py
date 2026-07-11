@@ -1,0 +1,303 @@
+import math
+import unittest
+from unittest import mock
+
+import gpmp as gp
+import gpmp.kernel as kernel
+import gpmp.num as gnp
+
+
+TORCH_BACKEND = type(gnp.asarray([0.0])).__module__.split(".")[0] == "torch"
+if TORCH_BACKEND:
+    import torch
+
+    import gpmp.num.matern_torch as matern_torch
+
+    recurrence_or_fallback = (
+        matern_torch._matern_correlation_from_squared_distance_recurrence_or_fallback
+    )
+    recurrence_function = (
+        matern_torch.matern_correlation_from_squared_distance_recurrence
+    )
+else:
+    torch = None
+    matern_torch = None
+    recurrence_or_fallback = None
+    recurrence_function = None
+
+
+@unittest.skipUnless(TORCH_BACKEND, "Torch-only Matérn recurrence checks")
+class TestMaternRecurrence(unittest.TestCase):
+    def test_recurrence_is_not_part_of_public_num_api(self):
+        self.assertFalse(
+            hasattr(
+                gnp,
+                "matern_correlation_from_squared_distance_recurrence",
+            )
+        )
+        self.assertFalse(
+            hasattr(
+                gnp,
+                "_matern_correlation_from_squared_distance_recurrence_or_fallback",
+            )
+        )
+
+    def test_public_path_uses_recurrence_for_eligible_inputs(self):
+        q = torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True)
+        nu = torch.tensor(1.37, dtype=torch.float64, requires_grad=True)
+        with mock.patch.object(
+            matern_torch,
+            "matern_correlation_from_squared_distance_recurrence",
+            wraps=recurrence_function,
+        ) as recurrence:
+            value = matern_torch.matern_correlation_from_squared_distance(q, nu)
+            value.sum().backward()
+        recurrence.assert_called_once()
+
+    def test_recurrence_matches_quadrature_values_and_gradients(self):
+        q_values = torch.tensor(
+            [0.0, 1.0e-6, 1.0e-4, 0.1, 1.0, 10.0, 100.0],
+            dtype=torch.float64,
+        )
+        for nu_value in (0.35, 0.5, 1.37, 1.5, 2.5, 5.0, 20.3, 40.0, 69.9):
+            with self.subTest(nu=nu_value):
+                q = q_values.clone().requires_grad_(True)
+                nu = torch.tensor(
+                    nu_value, dtype=torch.float64, requires_grad=True
+                )
+                actual = recurrence_function(q, nu)
+                actual_grad = torch.autograd.grad(actual.sum(), (q, nu))
+
+                q_reference = q_values.clone().requires_grad_(True)
+                nu_reference = torch.tensor(
+                    nu_value, dtype=torch.float64, requires_grad=True
+                )
+                reference = matern_torch.matern_correlation_from_squared_distance(
+                    q_reference,
+                    nu_reference,
+                    large_nu_method="quadrature",
+                )
+                reference_grad = torch.autograd.grad(
+                    reference.sum(), (q_reference, nu_reference)
+                )
+
+                self.assertTrue(
+                    torch.allclose(actual, reference, rtol=1.0e-10, atol=5.0e-12)
+                )
+                self.assertTrue(
+                    torch.allclose(
+                        actual_grad[0],
+                        reference_grad[0],
+                        rtol=1.0e-9,
+                        atol=5.0e-9,
+                    )
+                )
+                self.assertTrue(
+                    torch.allclose(
+                        actual_grad[1],
+                        reference_grad[1],
+                        rtol=1.0e-8,
+                        atol=5.0e-12,
+                    )
+                )
+
+    def test_recurrence_gradcheck_at_regional_boundaries(self):
+        for nu_value in (0.5, 1.5, 2.5, 1.37):
+            z = torch.tensor([0.3, 2.0, 17.0, 25.0], dtype=torch.float64)
+            q = (z.square() / (2.0 * nu_value)).requires_grad_(True)
+            nu = torch.tensor(
+                nu_value, dtype=torch.float64, requires_grad=True
+            )
+            with self.subTest(nu=nu_value):
+                self.assertTrue(
+                    torch.autograd.gradcheck(
+                        recurrence_or_fallback,
+                        (q, nu),
+                        eps=1.0e-6,
+                        atol=2.0e-6,
+                        rtol=2.0e-5,
+                    )
+                )
+
+    def test_higher_derivatives_use_autograd_quadrature(self):
+        q = torch.tensor([0.1, 0.8], dtype=torch.float64, requires_grad=True)
+        nu = torch.tensor(1.37, dtype=torch.float64, requires_grad=True)
+        with mock.patch.object(
+            matern_torch,
+            "matern_correlation_from_squared_distance_recurrence",
+            wraps=recurrence_function,
+        ) as recurrence:
+            self.assertTrue(
+                torch.autograd.gradgradcheck(
+                    lambda q_, nu_: recurrence_or_fallback(
+                        q_, nu_, derivative_order=2
+                    ),
+                    (q, nu),
+                    eps=1.0e-5,
+                    atol=2.0e-5,
+                    rtol=2.0e-4,
+                )
+            )
+        recurrence.assert_not_called()
+
+    def test_dispatcher_keeps_unsupported_cases_on_existing_path(self):
+        fallback_cases = (
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float32, requires_grad=True),
+                torch.tensor(1.37, dtype=torch.float32, requires_grad=True),
+                {},
+            ),
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True),
+                torch.tensor([1.2, 1.7], dtype=torch.float64, requires_grad=True),
+                {},
+            ),
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True),
+                torch.tensor(70.0, dtype=torch.float64, requires_grad=True),
+                {},
+            ),
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True),
+                torch.tensor(
+                    0.5 + 5.0e-8, dtype=torch.float64, requires_grad=True
+                ),
+                {},
+            ),
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True),
+                torch.tensor(0.35, dtype=torch.float64, requires_grad=True),
+                {},
+            ),
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float64),
+                torch.tensor(1.37, dtype=torch.float64),
+                {},
+            ),
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True),
+                torch.tensor(1.5, dtype=torch.float64),
+                {},
+            ),
+            (
+                torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True),
+                torch.tensor(1.37, dtype=torch.float64, requires_grad=True),
+                {"large_nu_method": "quadrature"},
+            ),
+        )
+
+        for q, nu, kwargs in fallback_cases:
+            with self.subTest(dtype=q.dtype, nu=nu.detach(), kwargs=kwargs):
+                with mock.patch.object(
+                    matern_torch,
+                    "matern_correlation_from_squared_distance_recurrence",
+                    wraps=recurrence_function,
+                ) as recurrence:
+                    matern_torch.matern_correlation_from_squared_distance(
+                        q, nu, **kwargs
+                    )
+                recurrence.assert_not_called()
+
+    def test_exact_half_integer_uses_recurrence(self):
+        q = torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True)
+        nu = torch.tensor(1.5, dtype=torch.float64, requires_grad=True)
+        with mock.patch.object(
+            matern_torch,
+            "matern_correlation_from_squared_distance_recurrence",
+            wraps=recurrence_function,
+        ) as recurrence:
+            matern_torch.matern_correlation_from_squared_distance(
+                q, nu
+            ).sum().backward()
+        recurrence.assert_called_once()
+
+    def test_recurrence_covariance_is_psd_to_roundoff(self):
+        generator = torch.Generator().manual_seed(7132)
+        for dimension in (1, 2, 5):
+            x = torch.randn(
+                (24, dimension), dtype=torch.float64, generator=generator
+            )
+            x = torch.cat((x, x[:2] + 1.0e-9), dim=0)
+            q = (x[:, None, :] - x[None, :, :]).square().sum(dim=2)
+            for nu_value in (0.7, 1.37, 2.5, 10.0, 20.3, 40.0):
+                with self.subTest(dimension=dimension, nu=nu_value):
+                    q_ = q.clone().requires_grad_(True)
+                    nu = torch.tensor(
+                        nu_value, dtype=torch.float64, requires_grad=True
+                    )
+                    correlation = recurrence_or_fallback(q_, nu)
+                    eigenvalues = torch.linalg.eigvalsh(
+                        0.5 * (correlation + correlation.T)
+                    )
+                    self.assertGreaterEqual(
+                        float(eigenvalues[0].detach()), -1.0e-10
+                    )
+
+    def test_recurrence_likelihood_and_reml_match_quadrature(self):
+        x = torch.tensor(
+            [
+                [0.02, 0.11],
+                [0.18, 0.83],
+                [0.37, 0.46],
+                [0.61, 0.07],
+                [0.79, 0.68],
+                [0.96, 0.29],
+            ],
+            dtype=torch.float64,
+        )
+        z = torch.tensor([0.2, -0.5, 0.7, -0.1, 0.9, 0.3], dtype=torch.float64)
+
+        def mean(_x, _param):
+            return torch.ones((_x.shape[0], 1), dtype=_x.dtype, device=_x.device)
+
+        def covariance_reference(x_, y_, param_, pairwise=False):
+            return kernel.matern_covariance(
+                x_,
+                y_,
+                param_,
+                pairwise=pairwise,
+                large_nu_method="quadrature",
+            )
+
+        model_auto = gp.Model(
+            mean, kernel.matern_covariance, meantype="linear_predictor"
+        )
+        model_reference = gp.Model(
+            mean, covariance_reference, meantype="linear_predictor"
+        )
+        base = torch.tensor(
+            [math.log(1.2), math.log(20.3), 1.1, 0.9], dtype=torch.float64
+        )
+
+        for criterion in (
+            kernel.negative_log_likelihood_zero_mean,
+            kernel.negative_log_restricted_likelihood,
+        ):
+            with self.subTest(criterion=criterion.__name__):
+                param = base.clone().requires_grad_(True)
+                actual = criterion(model_auto, param, x, z)
+                actual_grad = torch.autograd.grad(actual, param)[0]
+
+                param_reference = base.clone().requires_grad_(True)
+                reference = criterion(model_reference, param_reference, x, z)
+                reference_grad = torch.autograd.grad(
+                    reference, param_reference
+                )[0]
+
+                self.assertTrue(
+                    torch.allclose(
+                        actual, reference, rtol=2.0e-10, atol=2.0e-10
+                    )
+                )
+                self.assertTrue(
+                    torch.allclose(
+                        actual_grad,
+                        reference_grad,
+                        rtol=2.0e-7,
+                        atol=2.0e-8,
+                    )
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

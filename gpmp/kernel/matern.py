@@ -217,13 +217,13 @@ def matern_kernel(
     t_max : float, optional
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
-        Large-order policy. The default ``"auto"`` uses a differentiable
-        uniform expansion with the Torch backend when ``nu`` is scalar and at
-        least 70, and quadrature otherwise. The NumPy backend uses SciPy. Use
-        ``"quadrature"`` to force Torch quadrature, including at supported
-        fixed half-integer regularities. Explicit
-        ``"uniform_asymptotic"`` is Torch-only and requires scalar
-        ``nu >= 70``.
+        Numerical evaluation policy. With the Torch backend, the default
+        ``"auto"`` uses an order recurrence for eligible CPU float64 gradient
+        evaluations with scalar ``0.5 <= nu < 70``, a uniform expansion for
+        scalar ``nu >= 70``, and quadrature or exact formulas otherwise. The
+        NumPy backend uses SciPy. Use ``"quadrature"`` to force Torch
+        quadrature. Explicit ``"uniform_asymptotic"`` is Torch-only and
+        requires scalar ``nu >= 70``.
 
     Returns
     -------
@@ -392,13 +392,13 @@ def matern_covariance(
     t_max : float, optional
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
-        Large-order policy. The default ``"auto"`` uses a differentiable
-        uniform expansion with the Torch backend when ``nu`` is scalar and at
-        least 70, and quadrature otherwise. The NumPy backend uses SciPy. Use
-        ``"quadrature"`` to force Torch quadrature, including at supported
-        fixed half-integer regularities. Explicit
-        ``"uniform_asymptotic"`` is Torch-only and requires scalar
-        ``nu >= 70``.
+        Numerical evaluation policy. With the Torch backend, the default
+        ``"auto"`` uses an order recurrence for eligible CPU float64 gradient
+        evaluations with scalar ``0.5 <= nu < 70``, a uniform expansion for
+        scalar ``nu >= 70``, and quadrature or exact formulas otherwise. The
+        NumPy backend uses SciPy. Use ``"quadrature"`` to force Torch
+        quadrature. Explicit ``"uniform_asymptotic"`` is Torch-only and
+        requires scalar ``nu >= 70``.
 
     Returns
     -------

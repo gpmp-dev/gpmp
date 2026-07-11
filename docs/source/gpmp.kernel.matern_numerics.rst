@@ -53,6 +53,10 @@ Torch uses the following dispatch:
        respect to :math:`\nu`
      - exact closed form
    * - ``"auto"``
+     - CPU float64, scalar :math:`1/2\leq\nu<70`, gradients required, and the
+       recurrence stability guard satisfied
+     - reduced-order recurrence with an explicit first-order backward
+   * - ``"auto"``
      - scalar :math:`\nu\geq70`
      - uniform large-order expansion
    * - ``"auto"``
@@ -68,6 +72,41 @@ Torch uses the following dispatch:
 An explicit ``"uniform_asymptotic"`` request with nonscalar :math:`\nu` or
 :math:`\nu<70` raises ``ValueError``. This guard prevents use of the expansion
 outside its validated domain.
+
+Torch recurrence and first derivatives
+--------------------------------------
+
+For an eligible scalar order, the implementation writes
+
+.. math::
+
+   n=\left\lfloor\nu+\frac12\right\rfloor,
+   \qquad
+   \mu=\nu-n\in[-1/2,1/2).
+
+It first computes the exponentially scaled values :math:`e^zK_\mu(z)` and
+:math:`e^zK_{\mu+1}(z)`. A Temme series is used for :math:`z\leq2`, a Miller
+construction for :math:`2<z\leq17`, and a large-argument expansion for
+:math:`z>17`. The target order is then recovered with
+
+.. math::
+
+   K_{a+1}(z)=K_{a-1}(z)+\frac{2a}{z}K_a(z).
+
+The lifting recurrence is evaluated in the log domain. Its order derivatives
+are propagated together with the values, and the resulting derivatives with
+respect to squared distance and :math:`\nu` are saved by a custom first-order
+backward.
+
+The recurrence is used only for scalar :math:`1/2\leq\nu<70`, CPU float64
+arrays, and gradient evaluations. Exact half-integer order derivatives use a
+closed formula. In a width :math:`10^{-7}` around a reduced half-integer,
+excluding the exact point, the differentiated Miller construction is
+ill-conditioned, so ``"auto"`` retains quadrature. Orders below :math:`1/2`
+also retain quadrature because their stable recurrence derivative requires a
+second reduced-order evaluation and is slower in the tested workloads. Float32,
+GPU arrays, vector orders, and evaluations that do not require gradients retain
+the previous evaluation paths as well.
 
 Torch quadrature and derivatives
 --------------------------------
@@ -89,12 +128,12 @@ guarded tail beyond it, and shortens or extends the interval accordingly. The
 node count is scaled with the interval so that the base quadrature density is
 preserved. It can therefore be smaller or larger than ``nodes``.
 
-The custom backward does not differentiate through the full quadrature graph.
-For scalar :math:`\nu`, one normalized quadrature table supplies the Matérn
-value, the adjacent-order ratio used for the distance derivative, and the
-order derivative. The resulting derivatives with respect to squared distance
-and :math:`\nu` are saved for the backward pass. This avoids repeating the
-costly quadrature normalization for each derivative.
+The quadrature custom backward does not differentiate through the full
+quadrature graph. For scalar :math:`\nu`, one normalized quadrature table
+supplies the Matérn value, the adjacent-order ratio used for the distance
+derivative, and the order derivative. The resulting derivatives with respect
+to squared distance and :math:`\nu` are saved for the backward pass. This
+avoids repeating the costly quadrature normalization for each derivative.
 
 Large-order expansion
 ---------------------
@@ -120,12 +159,12 @@ zero. Self-covariance functions also set diagonal squared distances to zero
 before evaluating the correlation. They evaluate the strict upper triangle
 once and reflect it to form the symmetric covariance matrix.
 
-The test suite checks values and derivatives against SciPy and fixed
-high-precision references, agreement between the automatic and quadrature
-paths around :math:`\nu=70`, covariance matrices with near-duplicate points,
-and restricted-likelihood gradients. These checks control numerical error.
-They do not replace the positive-semidefiniteness theory of the exact Matérn
-covariance.
+The test suite checks recurrence values and derivatives against quadrature,
+regional-boundary gradients, exact and neighboring half-integer orders,
+agreement around :math:`\nu=70`, covariance matrices with near-duplicate
+points, likelihood values, and restricted-likelihood gradients. These checks
+control numerical error. They do not replace the positive-semidefiniteness
+theory of the exact Matérn covariance.
 
 API controls
 ------------

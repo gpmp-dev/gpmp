@@ -14,6 +14,11 @@ from typing import Any
 import numpy as np
 import torch
 
+from .matern_recurrence_torch import (
+    _order_is_stable_for_recurrence,
+    matern_correlation_from_squared_distance_recurrence,
+)
+
 # Quadrature defaults.
 DEFAULT_QUADRATURE_NODES = 160
 
@@ -854,6 +859,105 @@ class _MaternCorrelationSquaredDistanceFunction(torch.autograd.Function):
         return grad_q, grad_nu, None, None, None, None
 
 
+def _matern_correlation_from_squared_distance_nonrecurrence(
+    q: torch.Tensor,
+    nu: torch.Tensor,
+    *,
+    nodes: int,
+    t_max: float,
+    large_nu_method: str,
+    half_integer_code: int,
+) -> torch.Tensor:
+    """Evaluate the closed-form, quadrature, or large-order path."""
+
+    use_uniform_asymptotic = _use_uniform_asymptotic(nu, large_nu_method)
+    if large_nu_method == LARGE_NU_METHOD_QUADRATURE or nu.requires_grad:
+        half_integer_code = 0
+    if half_integer_code and not (q.requires_grad or nu.requires_grad):
+        return _half_integer_squared_closed_form(q, half_integer_code)
+
+    return _MaternCorrelationSquaredDistanceFunction.apply(
+        q,
+        nu,
+        int(nodes),
+        float(t_max),
+        int(half_integer_code),
+        bool(use_uniform_asymptotic),
+    )
+
+
+def _matern_correlation_from_squared_distance_recurrence_or_fallback(
+    q: Any,
+    nu: Any,
+    *,
+    nodes: int = DEFAULT_QUADRATURE_NODES,
+    t_max: float = 20.0,
+    large_nu_method: str = LARGE_NU_METHOD_AUTO,
+    derivative_order: int = 1,
+) -> torch.Tensor:
+    """Use the recurrence when its validated restrictions are met.
+
+    ``derivative_order`` declares the order required by the caller. This
+    dispatcher is private; the public function uses it for first derivatives.
+    """
+
+    dtype = _floating_dtype(q, nu)
+    device = _device_from(q, nu)
+    q_t = _as_floating_tensor(q, dtype=dtype, device=device)
+    nu_t = _as_floating_tensor(nu, dtype=dtype, device=device)
+
+    if torch.any(q_t < 0):
+        raise ValueError("q must be nonnegative")
+    if torch.any(nu_t <= 0):
+        raise ValueError("nu must be positive")
+    if derivative_order < 1:
+        raise ValueError("derivative_order must be at least 1")
+
+    half_integer_code = _fixed_half_integer_code(nu, nu_t)
+
+    if (
+        derivative_order > 1
+        and large_nu_method
+        in (LARGE_NU_METHOD_AUTO, LARGE_NU_METHOD_QUADRATURE)
+    ):
+        q_b, nu_b = torch.broadcast_tensors(q_t, nu_t)
+        z = _custom_sqrt(2.0 * nu_b * q_b)
+        return _matern_correlation_from_z(
+            nu_t,
+            z,
+            nodes=int(nodes),
+            t_max=float(t_max),
+        )
+
+    use_recurrence = (
+        derivative_order == 1
+        and large_nu_method == LARGE_NU_METHOD_AUTO
+        and q_t.device.type == "cpu"
+        and q_t.dtype == torch.float64
+        and nu_t.dtype == torch.float64
+        and nu_t.numel() == 1
+        and bool(
+            0.5
+            <= nu_t.detach().reshape(()).item()
+            < LARGE_NU_UNIFORM_THRESHOLD
+        )
+        and (q_t.requires_grad or nu_t.requires_grad)
+        and not (half_integer_code and not nu_t.requires_grad)
+        and _order_is_stable_for_recurrence(nu_t)
+    )
+    if use_recurrence:
+        return matern_correlation_from_squared_distance_recurrence(q_t, nu_t)
+
+    return _matern_correlation_from_squared_distance_nonrecurrence(
+        q_t,
+        nu_t,
+        nodes=int(nodes),
+        t_max=float(t_max),
+        large_nu_method=large_nu_method,
+        half_integer_code=int(half_integer_code),
+    )
+
+
 def matern_correlation_from_squared_distance(
     q: Any,
     nu: Any,
@@ -866,40 +970,20 @@ def matern_correlation_from_squared_distance(
 
     ``q`` is the nonnegative squared scaled distance. At ``q == 0`` the
     backward pass uses the covariance-diagonal convention ``d rho / d q = 0``.
-    ``large_nu_method="auto"`` uses the uniform large-order expansion for
-    scalar ``nu >= 70`` and quadrature otherwise. Explicit
-    ``"quadrature"`` also bypasses the fixed half-integer shortcuts. Explicit
-    ``"uniform_asymptotic"`` requires scalar ``nu >= 70``.
+    With ``large_nu_method="auto"``, eligible CPU float64 evaluations with
+    scalar ``0.5 <= nu < 70`` use an order recurrence when gradients are
+    required, scalar ``nu >= 70`` uses a uniform large-order expansion, and
+    remaining cases use quadrature or fixed half-integer formulas. Explicit
+    ``"quadrature"`` bypasses the recurrence and half-integer shortcuts.
+    Explicit ``"uniform_asymptotic"`` requires scalar ``nu >= 70``.
     """
 
-    dtype = _floating_dtype(q, nu)
-    device = _device_from(q, nu)
-    q_t = _as_floating_tensor(q, dtype=dtype, device=device)
-    nu_t = _as_floating_tensor(nu, dtype=dtype, device=device)
-
-    if torch.any(q_t < 0):
-        raise ValueError("q must be nonnegative")
-    if torch.any(nu_t <= 0):
-        raise ValueError("nu must be positive")
-    use_uniform_asymptotic = _use_uniform_asymptotic(nu_t, large_nu_method)
-
-    half_integer_code = (
-        0
-        if large_nu_method == LARGE_NU_METHOD_QUADRATURE
-        else _fixed_half_integer_code(nu, nu_t)
-    )
-    if half_integer_code and not (q_t.requires_grad or nu_t.requires_grad):
-        return _half_integer_squared_closed_form(q_t, half_integer_code)
-    if nu_t.requires_grad:
-        half_integer_code = 0
-
-    return _MaternCorrelationSquaredDistanceFunction.apply(
-        q_t,
-        nu_t,
-        int(nodes),
-        float(t_max),
-        int(half_integer_code),
-        bool(use_uniform_asymptotic),
+    return _matern_correlation_from_squared_distance_recurrence_or_fallback(
+        q,
+        nu,
+        nodes=int(nodes),
+        t_max=float(t_max),
+        large_nu_method=large_nu_method,
     )
 
 
