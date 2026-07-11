@@ -1,3 +1,7 @@
+- Unreleased Matérn numerical updates
+  * num/matern_torch.py: calibrate size-based recurrence dispatch
+  * config.py: store global and smoothness-bucket dispatch profiles
+
 - 0.9.37 packaging and installed-version fix
   * gpmp/__init__.py: read installed package metadata when VERSION is absent
   * config.py: read installed package metadata when VERSION is absent

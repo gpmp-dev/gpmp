@@ -53,14 +53,19 @@ Torch uses the following dispatch:
        respect to :math:`\nu`
      - exact closed form
    * - ``"auto"``
+     - CPU float64, scalar :math:`0<\nu<70`, no gradients, sufficient input
+       size under the active dispatch profile
+     - value-only reduced-order recurrence
+   * - ``"auto"``
      - CPU float64, scalar :math:`1/2\leq\nu<70`, gradients required, and the
-       recurrence stability guard satisfied
+       recurrence stability and calibrated-size conditions satisfied
      - reduced-order recurrence with an explicit first-order backward
    * - ``"auto"``
      - scalar :math:`\nu\geq70`
      - uniform large-order expansion
    * - ``"auto"``
-     - all other cases
+     - input below its calibrated threshold, calibration thread mismatch, or
+       any other fallback case
      - log-space Gauss--Legendre quadrature
    * - ``"quadrature"``
      - any supported :math:`\nu`
@@ -98,15 +103,77 @@ are propagated together with the values, and the resulting derivatives with
 respect to squared distance and :math:`\nu` are saved by a custom first-order
 backward.
 
-The recurrence is used only for scalar :math:`1/2\leq\nu<70`, CPU float64
-arrays, and gradient evaluations. Exact half-integer order derivatives use a
-closed formula. In a width :math:`10^{-7}` around a reduced half-integer,
-excluding the exact point, the differentiated Miller construction is
-ill-conditioned, so ``"auto"`` retains quadrature. Orders below :math:`1/2`
-also retain quadrature because their stable recurrence derivative requires a
-second reduced-order evaluation and is slower in the tested workloads. Float32,
-GPU arrays, vector orders, and evaluations that do not require gradients retain
-the previous evaluation paths as well.
+The recurrence has separate value-only and first-derivative implementations.
+The value-only path supports scalar :math:`0<\nu<70`. The derivative path
+supports scalar :math:`1/2\leq\nu<70`. Exact half-integer cases use their
+closed formulas when :math:`\nu` is not differentiated. In a width
+:math:`10^{-7}` around a reduced half-integer, excluding the exact point, the
+differentiated Miller construction is ill-conditioned, so ``"auto"`` retains
+quadrature. Gradient evaluations below :math:`1/2` also retain quadrature
+because their stable recurrence requires a second reduced-order evaluation and
+is slower in the tested workloads. Float32, GPU arrays, vector orders, and
+higher derivatives retain quadrature.
+
+Calibrated size dispatch
+------------------------
+
+Recurrence has a larger fixed cost than quadrature for short vectors. Torch
+therefore compares ``q.numel()`` with the active process-wide dispatch profile.
+For a self-covariance matrix, GPmp evaluates only the strict upper triangle, so
+the primitive receives :math:`n(n-1)/2` values rather than :math:`n^2` values.
+
+The shipped profile was calibrated with CPU float64 arithmetic and one Torch
+thread. Its global mode uses a threshold of 8192 values for both value and
+gradient evaluations. The optional ``"nu_buckets"`` mode uses:
+
+.. list-table:: Shipped one-thread bucket thresholds
+   :header-rows: 1
+   :widths: 24 24 24
+
+   * - Smoothness interval
+     - Value threshold
+     - Gradient threshold
+   * - :math:`0<\nu<2`
+     - 8192
+     - 8192, with quadrature below :math:`\nu=1/2`
+   * - :math:`2\leq\nu<10`
+     - 8192
+     - 8192
+   * - :math:`10\leq\nu<30`
+     - 8192
+     - 4096
+   * - :math:`30\leq\nu<50`
+     - 4096
+     - 4096
+   * - :math:`50\leq\nu<70`
+     - 4096
+     - 4096
+
+The profile records the Torch thread count used for calibration. If the active
+thread count differs, ``"auto"`` uses quadrature. This prevents thresholds
+measured under one parallel configuration from being reused under another.
+
+Local calibration is explicit:
+
+.. code-block:: python
+
+   import torch
+   from gpmp.config import get_config
+   from gpmp.num import matern_torch
+
+   torch.set_num_threads(4)
+   result = matern_torch.calibrate_matern_dispatch()
+
+   dispatch = get_config().matern_torch_dispatch
+   dispatch.mode = "nu_buckets"  # or "global"
+
+The function benchmarks paired recurrence and quadrature calls, verifies their
+values and gradients, updates both profiles for the current process, and
+returns the complete measurements. Threshold selection uses the lower quartile
+of paired speedups and, by default, requires a 50 percent gain at every larger
+measured size. A ``None`` threshold means that recurrence did not reach the
+margin in the tested range. Calibration does not run during import or model
+fitting and does not write a machine-specific cache.
 
 Torch quadrature and derivatives
 --------------------------------
@@ -182,6 +249,10 @@ API controls
     Base upper integration limit for Torch quadrature. It has no effect with
     NumPy. Torch can shorten it when the guarded quadrature tail is covered or
     increase it for difficult small-argument evaluations.
+
+``gpmp.num.matern_torch.calibrate_matern_dispatch``
+    Benchmark and install process-local Torch recurrence thresholds. This
+    Torch-specific function is intentionally not re-exported by ``gpmp.num``.
 
 See :doc:`gpmp.kernel.covariance` for the public covariance functions and
 :doc:`examples/interpolation_nd_matern` for parameter selection with

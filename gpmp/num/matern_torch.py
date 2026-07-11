@@ -9,10 +9,14 @@
 from __future__ import annotations
 
 import math
+import statistics
+import time
 from typing import Any
 
 import numpy as np
 import torch
+
+from gpmp.config import get_config
 
 from .matern_recurrence_torch import (
     _order_is_stable_for_recurrence,
@@ -29,12 +33,19 @@ HALF_INTEGER_ATOL = 1.0e-14
 # Adaptive quadrature interval around the rightmost saddle.
 _QUADRATURE_SADDLE_MARGIN = 6.0
 _MAX_EXTENDED_T_MAX = 80.0
+_QUADRATURE_INTERVAL_ERROR = (
+    "positive z is too small for the supported quadrature interval; "
+    "rescale the inputs or increase their numerical separation"
+)
 
 # Large-order policies.
 LARGE_NU_UNIFORM_THRESHOLD = 70.0
 LARGE_NU_METHOD_AUTO = "auto"
 LARGE_NU_METHOD_QUADRATURE = "quadrature"
 LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC = "uniform_asymptotic"
+
+_CALIBRATION_SIZES = (128, 256, 512, 1024, 2048, 4096, 8192, 16384)
+_CALIBRATION_NU_VALUES = (0.35, 0.55, 1.37, 5.0, 20.3, 40.0, 69.9)
 
 _LOG2 = 0.693147180559945309417232121458176568
 _LOG_PI_OVER_2 = 0.451582705289454864726195229894882143
@@ -111,6 +122,30 @@ _NODE_CACHE: dict[
 ] = {}
 
 
+def _dispatch_bucket_index(nu_value: float, upper_bounds: tuple[float, ...]) -> int:
+    for index, upper_bound in enumerate(upper_bounds):
+        if nu_value < upper_bound:
+            return index
+    raise ValueError("nu is outside the calibrated recurrence buckets.")
+
+
+def _recurrence_min_numel(nu_value: float, requires_grad: bool):
+    dispatch = get_config().matern_torch_dispatch
+    if torch.get_num_threads() != dispatch.calibrated_num_threads:
+        return None
+    if dispatch.mode == "global":
+        if requires_grad:
+            return dispatch.global_gradient_min_numel
+        return dispatch.global_value_min_numel
+
+    bucket_index = _dispatch_bucket_index(
+        nu_value, dispatch.nu_bucket_upper_bounds
+    )
+    if requires_grad:
+        return dispatch.bucket_gradient_min_numel[bucket_index]
+    return dispatch.bucket_value_min_numel[bucket_index]
+
+
 def _quadrature_nodes(
     n_nodes: int, t_max: float, dtype: torch.dtype, device: torch.device
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -159,10 +194,7 @@ def _quadrature_settings(
     saddle = torch.asinh(torch.abs(orders_b) / z_b)
     required_t_max = float(torch.max(saddle).detach().cpu()) + _QUADRATURE_SADDLE_MARGIN
     if not math.isfinite(required_t_max):
-        raise ValueError(
-            "positive z is too small for the supported quadrature interval; "
-            "rescale the inputs or increase their numerical separation"
-        )
+        raise ValueError(_QUADRATURE_INTERVAL_ERROR)
 
     base_t_max = float(t_max)
     interval_extended = required_t_max > base_t_max
@@ -170,10 +202,7 @@ def _quadrature_settings(
     if not interval_extended:
         effective_t_max = min(base_t_max, effective_t_max)
     if interval_extended and effective_t_max > _MAX_EXTENDED_T_MAX:
-        raise ValueError(
-            "positive z is too small for the supported quadrature interval; "
-            "rescale the inputs or increase their numerical separation"
-        )
+        raise ValueError(_QUADRATURE_INTERVAL_ERROR)
 
     max_order = max(float(torch.max(torch.abs(orders_b)).detach().cpu()), 1.0)
     base_density_nodes = math.ceil(int(nodes) * effective_t_max / base_t_max)
@@ -942,31 +971,53 @@ def _matern_correlation_from_squared_distance_recurrence_or_fallback(
         )
     )
     requires_grad = q_t.requires_grad or nu_t.requires_grad
-    use_value_recurrence = (
+    nu_value = nu_t.detach().reshape(()).item() if nu_t.numel() == 1 else None
+    recurrence_min_numel = (
+        _recurrence_min_numel(nu_value, requires_grad)
+        if scalar_cpu_float64_recurrence
+        else None
+    )
+    recurrence_size_is_eligible = (
+        recurrence_min_numel is not None and q_t.numel() >= recurrence_min_numel
+    )
+    value_recurrence_is_supported = (
         scalar_cpu_float64_recurrence
         and not requires_grad
         and not half_integer_code
     )
-    use_derivative_recurrence = (
+    derivative_recurrence_is_supported = (
         scalar_cpu_float64_recurrence
-        and nu_t.detach().reshape(()).item() >= 0.5
+        and nu_value >= 0.5
         and requires_grad
         and not (half_integer_code and not nu_t.requires_grad)
         and _order_is_stable_for_recurrence(nu_t)
     )
-    if use_value_recurrence:
+    if recurrence_size_is_eligible and value_recurrence_is_supported:
         return matern_correlation_from_squared_distance_recurrence_value(q_t, nu_t)
-    if use_derivative_recurrence:
+    if recurrence_size_is_eligible and derivative_recurrence_is_supported:
         return matern_correlation_from_squared_distance_recurrence(q_t, nu_t)
 
-    return _matern_correlation_from_squared_distance_nonrecurrence(
-        q_t,
-        nu_t,
-        nodes=int(nodes),
-        t_max=float(t_max),
-        large_nu_method=large_nu_method,
-        half_integer_code=int(half_integer_code),
-    )
+    try:
+        return _matern_correlation_from_squared_distance_nonrecurrence(
+            q_t,
+            nu_t,
+            nodes=int(nodes),
+            t_max=float(t_max),
+            large_nu_method=large_nu_method,
+            half_integer_code=int(half_integer_code),
+        )
+    except ValueError as exc:
+        if large_nu_method != LARGE_NU_METHOD_AUTO or str(exc) != (
+            _QUADRATURE_INTERVAL_ERROR
+        ):
+            raise
+        if value_recurrence_is_supported:
+            return matern_correlation_from_squared_distance_recurrence_value(
+                q_t, nu_t
+            )
+        if derivative_recurrence_is_supported:
+            return matern_correlation_from_squared_distance_recurrence(q_t, nu_t)
+        raise
 
 
 def matern_correlation_from_squared_distance(
@@ -983,11 +1034,12 @@ def matern_correlation_from_squared_distance(
     backward pass uses the covariance-diagonal convention ``d rho / d q = 0``.
     With ``large_nu_method="auto"``, eligible scalar CPU float64 evaluations
     below the large-order threshold use a value-only recurrence or a recurrence
-    with an explicit first derivative. Fixed half-integer values without
-    gradients use their closed forms. Scalar ``nu >= 70`` uses a uniform
-    large-order expansion, and remaining cases use quadrature. Explicit
-    ``"quadrature"`` bypasses the recurrence and half-integer shortcuts.
-    Explicit ``"uniform_asymptotic"`` requires scalar ``nu >= 70``.
+    with an explicit first derivative when the active calibrated size profile
+    permits it. Fixed half-integer values without gradients use their closed
+    forms. Scalar ``nu >= 70`` uses a uniform large-order expansion, and
+    remaining cases use quadrature. Explicit ``"quadrature"`` bypasses the
+    recurrence and half-integer shortcuts. Explicit ``"uniform_asymptotic"``
+    requires scalar ``nu >= 70``.
     """
 
     return _matern_correlation_from_squared_distance_recurrence_or_fallback(
@@ -1002,6 +1054,330 @@ def matern_correlation_from_squared_distance(
 def _custom_sqrt(x: torch.Tensor) -> torch.Tensor:
     safe = torch.where(x == 0.0, torch.ones_like(x), x)
     return torch.where(x == 0.0, torch.zeros_like(x), torch.sqrt(safe))
+
+
+def _paired_median_elapsed(
+    recurrence_function,
+    quadrature_function,
+    warmup: int,
+    repeat: int,
+) -> tuple[float, float, float]:
+    for _ in range(warmup):
+        recurrence_function()
+        quadrature_function()
+
+    recurrence_elapsed = []
+    quadrature_elapsed = []
+    for index in range(repeat):
+        methods = (
+            (
+                (recurrence_function, recurrence_elapsed),
+                (quadrature_function, quadrature_elapsed),
+            )
+            if index % 2 == 0
+            else (
+                (quadrature_function, quadrature_elapsed),
+                (recurrence_function, recurrence_elapsed),
+            )
+        )
+        for function, elapsed in methods:
+            start = time.perf_counter()
+            function()
+            elapsed.append(time.perf_counter() - start)
+    paired_speedups = sorted(
+        quadrature / recurrence
+        for recurrence, quadrature in zip(
+            recurrence_elapsed, quadrature_elapsed
+        )
+    )
+    lower_quartile_index = (len(paired_speedups) - 1) // 4
+    return (
+        statistics.median(recurrence_elapsed),
+        statistics.median(quadrature_elapsed),
+        paired_speedups[lower_quartile_index],
+    )
+
+
+def _stable_dispatch_threshold(
+    sizes: tuple[int, ...],
+    speedups: tuple[float, ...],
+    min_speedup: float,
+):
+    """Return the first stable size, or None when no tested size qualifies."""
+
+    if len(sizes) != len(speedups) or not sizes:
+        raise ValueError("sizes and speedups must be nonempty and have equal length.")
+    for index, size in enumerate(sizes):
+        if all(speedup >= min_speedup for speedup in speedups[index:]):
+            return size
+    return None
+
+
+def _calibration_value(
+    q: torch.Tensor, nu_value: float, method: str
+) -> torch.Tensor:
+    nu = torch.tensor(nu_value, dtype=torch.float64)
+    with torch.no_grad():
+        if method == "recurrence":
+            return matern_correlation_from_squared_distance_recurrence_value(q, nu)
+        return matern_correlation_from_squared_distance(
+            q, nu, large_nu_method=LARGE_NU_METHOD_QUADRATURE
+        )
+
+
+def _calibration_gradient(
+    q: torch.Tensor, nu_value: float, method: str
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    q_work = q.detach().requires_grad_(True)
+    nu = torch.tensor(nu_value, dtype=torch.float64, requires_grad=True)
+    if method == "recurrence":
+        value = matern_correlation_from_squared_distance_recurrence(q_work, nu)
+    else:
+        value = matern_correlation_from_squared_distance(
+            q_work,
+            nu,
+            large_nu_method=LARGE_NU_METHOD_QUADRATURE,
+        )
+    gradient_q, gradient_nu = torch.autograd.grad(value.sum(), (q_work, nu))
+    return value.detach(), gradient_q.detach(), gradient_nu.detach()
+
+
+def _calibrated_dispatch_profiles(
+    rows: list[dict[str, Any]],
+    sizes: tuple[int, ...],
+    upper_bounds: tuple[float, ...],
+    min_speedup: float,
+) -> dict[str, Any]:
+    profiles = {}
+    for path in ("value", "gradient"):
+        bucket_thresholds = []
+        lower_bound = 0.0
+        for upper_bound in upper_bounds:
+            bucket_rows = [
+                row
+                for row in rows
+                if row["path"] == path
+                and lower_bound <= row["nu"] < upper_bound
+            ]
+            if not bucket_rows:
+                raise ValueError(
+                    f"nu_values do not populate the [{lower_bound:g}, "
+                    f"{upper_bound:g}) {path} calibration bucket."
+                )
+            worst_speedups = tuple(
+                min(
+                    row["speedup"]
+                    for row in bucket_rows
+                    if row["size"] == size
+                )
+                for size in sizes
+            )
+            bucket_thresholds.append(
+                _stable_dispatch_threshold(sizes, worst_speedups, min_speedup)
+            )
+            lower_bound = upper_bound
+        global_threshold = (
+            None
+            if any(threshold is None for threshold in bucket_thresholds)
+            else max(bucket_thresholds)
+        )
+        profiles[path] = {
+            "global_min_numel": global_threshold,
+            "bucket_min_numel": tuple(bucket_thresholds),
+        }
+    return profiles
+
+
+def calibrate_matern_dispatch(
+    *,
+    sizes=None,
+    nu_values=None,
+    warmup: int = 2,
+    repeat: int = 5,
+    min_speedup: float = 1.5,
+) -> dict[str, Any]:
+    """Calibrate process-local Torch Matérn recurrence dispatch thresholds.
+
+    The calibration compares the CPU float64 value-only and first-derivative
+    recurrences with forced quadrature. Both the conservative global profile
+    and the smoothness-bucket profile are updated atomically. The active
+    dispatch mode is not changed.
+
+    Parameters
+    ----------
+    sizes : sequence of int, optional
+        Numbers of squared-distance values used for timing. Defaults to a
+        maintained power-of-two grid from 128 to 16384.
+    nu_values : sequence of float, optional
+        Scalar smoothness values used to populate every configured bucket.
+    warmup : int, default=2
+        Untimed calls before each timing measurement.
+    repeat : int, default=5
+        Timed calls used to compute each median.
+    min_speedup : float, default=1.5
+        Minimum quadrature-to-recurrence timing ratio required at the selected
+        threshold and every larger tested size.
+
+    Returns
+    -------
+    dict
+        Environment, timing, error, and calibrated-profile data.
+
+    Notes
+    -----
+    Calibration is explicit and process-local. It uses the current Torch thread
+    settings, does not write a persistent cache, and should be called before a
+    parameter-selection or prediction workflow rather than during it.
+    """
+
+    sizes = _CALIBRATION_SIZES if sizes is None else tuple(int(v) for v in sizes)
+    nu_values = (
+        _CALIBRATION_NU_VALUES
+        if nu_values is None
+        else tuple(float(v) for v in nu_values)
+    )
+    if (
+        not sizes
+        or any(size <= 0 for size in sizes)
+        or tuple(sorted(set(sizes))) != sizes
+    ):
+        raise ValueError("sizes must be a nonempty increasing sequence of integers.")
+    if not nu_values or any(
+        not 0.0 < nu < LARGE_NU_UNIFORM_THRESHOLD for nu in nu_values
+    ):
+        raise ValueError("nu_values must lie strictly between 0 and 70.")
+    for nu in nu_values:
+        if any(
+            math.isclose(nu, fixed, rel_tol=0.0, abs_tol=HALF_INTEGER_ATOL)
+            for fixed in (0.5, 1.5, 2.5)
+        ):
+            raise ValueError(
+                "nu_values must exclude fixed half-integer closed-form orders."
+            )
+    if warmup < 0 or repeat <= 0:
+        raise ValueError("warmup must be nonnegative and repeat must be positive.")
+    if min_speedup <= 1.0:
+        raise ValueError("min_speedup must be greater than 1.")
+
+    dispatch = get_config().matern_torch_dispatch
+    upper_bounds = dispatch.nu_bucket_upper_bounds
+    rows = []
+    for size in sizes:
+        q = torch.logspace(-8.0, 2.0, size, dtype=torch.float64)
+        for nu_value in nu_values:
+            recurrence_value = _calibration_value(q, nu_value, "recurrence")
+            quadrature_value = _calibration_value(q, nu_value, "quadrature")
+            if not torch.allclose(
+                recurrence_value,
+                quadrature_value,
+                rtol=1.0e-10,
+                atol=5.0e-12,
+            ):
+                raise RuntimeError(
+                    f"Matérn value calibration failed at size={size}, nu={nu_value:g}."
+                )
+            recurrence_time, quadrature_time, conservative_speedup = (
+                _paired_median_elapsed(
+                    lambda: _calibration_value(q, nu_value, "recurrence"),
+                    lambda: _calibration_value(q, nu_value, "quadrature"),
+                    warmup,
+                    repeat,
+                )
+            )
+            rows.append(
+                {
+                    "path": "value",
+                    "size": size,
+                    "nu": nu_value,
+                    "recurrence_seconds": recurrence_time,
+                    "quadrature_seconds": quadrature_time,
+                    "median_speedup": quadrature_time / recurrence_time,
+                    "speedup": conservative_speedup,
+                    "max_abs_error": float(
+                        torch.max(torch.abs(recurrence_value - quadrature_value))
+                    ),
+                }
+            )
+
+            if nu_value < 0.5:
+                continue
+            nu = torch.tensor(nu_value, dtype=torch.float64)
+            if not _order_is_stable_for_recurrence(nu):
+                continue
+            recurrence_gradient = _calibration_gradient(
+                q, nu_value, "recurrence"
+            )
+            quadrature_gradient = _calibration_gradient(
+                q, nu_value, "quadrature"
+            )
+            for actual, reference in zip(
+                recurrence_gradient, quadrature_gradient
+            ):
+                if not torch.allclose(
+                    actual,
+                    reference,
+                    rtol=2.0e-7,
+                    atol=2.0e-8,
+                ):
+                    raise RuntimeError(
+                        "Matérn gradient calibration failed at "
+                        f"size={size}, nu={nu_value:g}."
+                    )
+            recurrence_time, quadrature_time, conservative_speedup = (
+                _paired_median_elapsed(
+                    lambda: _calibration_gradient(q, nu_value, "recurrence"),
+                    lambda: _calibration_gradient(q, nu_value, "quadrature"),
+                    warmup,
+                    repeat,
+                )
+            )
+            rows.append(
+                {
+                    "path": "gradient",
+                    "size": size,
+                    "nu": nu_value,
+                    "recurrence_seconds": recurrence_time,
+                    "quadrature_seconds": quadrature_time,
+                    "median_speedup": quadrature_time / recurrence_time,
+                    "speedup": conservative_speedup,
+                    "max_abs_error": max(
+                        float(torch.max(torch.abs(actual - reference)))
+                        for actual, reference in zip(
+                            recurrence_gradient, quadrature_gradient
+                        )
+                    ),
+                }
+            )
+
+    profiles = _calibrated_dispatch_profiles(
+        rows, sizes, upper_bounds, min_speedup
+    )
+    dispatch.update_profiles(
+        calibrated_num_threads=torch.get_num_threads(),
+        global_value_min_numel=profiles["value"]["global_min_numel"],
+        global_gradient_min_numel=profiles["gradient"]["global_min_numel"],
+        nu_bucket_upper_bounds=upper_bounds,
+        bucket_value_min_numel=profiles["value"]["bucket_min_numel"],
+        bucket_gradient_min_numel=profiles["gradient"]["bucket_min_numel"],
+    )
+    return {
+        "environment": {
+            "torch_version": torch.__version__,
+            "device": "cpu",
+            "dtype": "float64",
+            "num_threads": torch.get_num_threads(),
+        },
+        "configuration": {
+            "sizes": sizes,
+            "nu_values": nu_values,
+            "warmup": warmup,
+            "repeat": repeat,
+            "min_speedup": min_speedup,
+            "active_mode": dispatch.mode,
+        },
+        "profiles": profiles,
+        "timings": rows,
+    }
 
 
 __all__ = [

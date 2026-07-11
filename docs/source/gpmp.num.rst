@@ -652,10 +652,10 @@ Matérn correlation primitive
 
    ``large_nu_method`` accepts ``"auto"`` and ``"quadrature"`` with both
    backends. The Torch backend also accepts ``"uniform_asymptotic"`` for scalar
-   ``nu >= 70``. Under ``"auto"``, eligible CPU float64 gradient evaluations
-   with scalar ``0.5 <= nu < 70`` use the Torch order recurrence. ``nodes`` and
-   ``t_max`` control the base Torch quadrature rule and have no effect with
-   NumPy. See
+   ``nu >= 70``. Under ``"auto"``, eligible CPU float64 value and
+   first-derivative evaluations use either the Torch recurrence or quadrature
+   according to the calibrated dispatch profile. ``nodes`` and ``t_max``
+   control the base Torch quadrature rule and have no effect with NumPy. See
    :doc:`gpmp.kernel.matern_numerics` for the dispatch policy, scaling
    convention, and Torch derivatives.
 

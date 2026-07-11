@@ -5,6 +5,7 @@ from unittest import mock
 import gpmp as gp
 import gpmp.kernel as kernel
 import gpmp.num as gnp
+from gpmp.config import get_config
 
 
 TORCH_BACKEND = type(gnp.asarray([0.0])).__module__.split(".")[0] == "torch"
@@ -32,6 +33,42 @@ else:
 
 @unittest.skipUnless(TORCH_BACKEND, "Torch-only Matérn recurrence checks")
 class TestMaternRecurrence(unittest.TestCase):
+    def setUp(self):
+        dispatch = get_config().matern_torch_dispatch
+        self.dispatch = dispatch
+        self.dispatch_snapshot = {
+            "mode": dispatch.mode,
+            "calibrated_num_threads": dispatch.calibrated_num_threads,
+            "global_value_min_numel": dispatch.global_value_min_numel,
+            "global_gradient_min_numel": dispatch.global_gradient_min_numel,
+            "nu_bucket_upper_bounds": dispatch.nu_bucket_upper_bounds,
+            "bucket_value_min_numel": dispatch.bucket_value_min_numel,
+            "bucket_gradient_min_numel": dispatch.bucket_gradient_min_numel,
+        }
+
+    def tearDown(self):
+        snapshot = self.dispatch_snapshot
+        self.dispatch.update_profiles(
+            calibrated_num_threads=snapshot["calibrated_num_threads"],
+            global_value_min_numel=snapshot["global_value_min_numel"],
+            global_gradient_min_numel=snapshot["global_gradient_min_numel"],
+            nu_bucket_upper_bounds=snapshot["nu_bucket_upper_bounds"],
+            bucket_value_min_numel=snapshot["bucket_value_min_numel"],
+            bucket_gradient_min_numel=snapshot["bucket_gradient_min_numel"],
+        )
+        self.dispatch.mode = snapshot["mode"]
+
+    def _set_all_thresholds(self, threshold):
+        n_buckets = len(self.dispatch.nu_bucket_upper_bounds)
+        self.dispatch.update_profiles(
+            calibrated_num_threads=torch.get_num_threads(),
+            global_value_min_numel=threshold,
+            global_gradient_min_numel=threshold,
+            nu_bucket_upper_bounds=self.dispatch.nu_bucket_upper_bounds,
+            bucket_value_min_numel=(threshold,) * n_buckets,
+            bucket_gradient_min_numel=(threshold,) * n_buckets,
+        )
+
     def test_recurrence_is_not_part_of_public_num_api(self):
         self.assertFalse(
             hasattr(
@@ -45,8 +82,10 @@ class TestMaternRecurrence(unittest.TestCase):
                 "_matern_correlation_from_squared_distance_recurrence_or_fallback",
             )
         )
+        self.assertFalse(hasattr(gnp, "calibrate_matern_dispatch"))
 
     def test_public_path_uses_recurrence_for_eligible_inputs(self):
+        self._set_all_thresholds(1)
         q = torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True)
         nu = torch.tensor(1.37, dtype=torch.float64, requires_grad=True)
         with mock.patch.object(
@@ -59,6 +98,7 @@ class TestMaternRecurrence(unittest.TestCase):
         recurrence.assert_called_once()
 
     def test_public_path_uses_value_recurrence_without_gradients(self):
+        self._set_all_thresholds(1)
         q = torch.tensor([0.0, 0.1, 1.0], dtype=torch.float64)
         for nu_value in (0.35, 1.37):
             with self.subTest(nu=nu_value):
@@ -73,6 +113,207 @@ class TestMaternRecurrence(unittest.TestCase):
                     )
                 recurrence.assert_called_once()
                 self.assertFalse(value.requires_grad)
+
+    def test_global_dispatch_respects_value_and_gradient_thresholds(self):
+        self.dispatch.update_profiles(
+            calibrated_num_threads=torch.get_num_threads(),
+            global_value_min_numel=4,
+            global_gradient_min_numel=5,
+            nu_bucket_upper_bounds=self.dispatch.nu_bucket_upper_bounds,
+            bucket_value_min_numel=self.dispatch.bucket_value_min_numel,
+            bucket_gradient_min_numel=self.dispatch.bucket_gradient_min_numel,
+        )
+        for size, requires_grad, expected_calls in (
+            (3, False, 0),
+            (4, False, 1),
+            (4, True, 0),
+            (5, True, 1),
+        ):
+            with self.subTest(size=size, requires_grad=requires_grad):
+                q = torch.linspace(0.1, 1.0, size, dtype=torch.float64)
+                q.requires_grad_(requires_grad)
+                nu = torch.tensor(
+                    1.37, dtype=torch.float64, requires_grad=requires_grad
+                )
+                function_name = (
+                    "matern_correlation_from_squared_distance_recurrence"
+                    if requires_grad
+                    else "matern_correlation_from_squared_distance_recurrence_value"
+                )
+                wrapped = (
+                    recurrence_function
+                    if requires_grad
+                    else value_recurrence_function
+                )
+                with mock.patch.object(
+                    matern_torch, function_name, wraps=wrapped
+                ) as recurrence:
+                    matern_torch.matern_correlation_from_squared_distance(q, nu)
+                self.assertEqual(recurrence.call_count, expected_calls)
+
+    def test_nu_bucket_dispatch_uses_configured_thresholds(self):
+        self.dispatch.update_profiles(
+            calibrated_num_threads=torch.get_num_threads(),
+            global_value_min_numel=20,
+            global_gradient_min_numel=20,
+            nu_bucket_upper_bounds=(2.0, 10.0, 30.0, 50.0, 70.0),
+            bucket_value_min_numel=(10, 9, 8, 4, 3),
+            bucket_gradient_min_numel=(11, 10, 9, 6, 3),
+        )
+        self.dispatch.mode = "nu_buckets"
+        self.assertEqual(matern_torch._recurrence_min_numel(1.37, False), 10)
+        self.assertEqual(matern_torch._recurrence_min_numel(40.0, False), 4)
+        self.assertEqual(matern_torch._recurrence_min_numel(60.0, True), 3)
+
+        q = torch.linspace(0.1, 1.0, 4, dtype=torch.float64)
+        for nu_value, expected_calls in ((20.3, 0), (40.0, 1)):
+            with self.subTest(nu=nu_value):
+                with mock.patch.object(
+                    matern_torch,
+                    "matern_correlation_from_squared_distance_recurrence_value",
+                    wraps=value_recurrence_function,
+                ) as recurrence:
+                    matern_torch.matern_correlation_from_squared_distance(
+                        q, nu_value
+                    )
+                self.assertEqual(recurrence.call_count, expected_calls)
+
+    def test_thread_count_mismatch_disables_calibrated_profile(self):
+        n_buckets = len(self.dispatch.nu_bucket_upper_bounds)
+        self.dispatch.update_profiles(
+            calibrated_num_threads=torch.get_num_threads() + 1,
+            global_value_min_numel=1,
+            global_gradient_min_numel=1,
+            nu_bucket_upper_bounds=self.dispatch.nu_bucket_upper_bounds,
+            bucket_value_min_numel=(1,) * n_buckets,
+            bucket_gradient_min_numel=(1,) * n_buckets,
+        )
+        self.assertIsNone(matern_torch._recurrence_min_numel(1.37, False))
+
+        q = torch.tensor([0.1, 1.0], dtype=torch.float64)
+        with mock.patch.object(
+            matern_torch,
+            "matern_correlation_from_squared_distance_recurrence_value",
+            wraps=value_recurrence_function,
+        ) as recurrence:
+            matern_torch.matern_correlation_from_squared_distance(q, 1.37)
+        recurrence.assert_not_called()
+
+    def test_none_threshold_disables_recurrence(self):
+        n_buckets = len(self.dispatch.nu_bucket_upper_bounds)
+        self.dispatch.update_profiles(
+            calibrated_num_threads=torch.get_num_threads(),
+            global_value_min_numel=None,
+            global_gradient_min_numel=None,
+            nu_bucket_upper_bounds=self.dispatch.nu_bucket_upper_bounds,
+            bucket_value_min_numel=(None,) * n_buckets,
+            bucket_gradient_min_numel=(None,) * n_buckets,
+        )
+        q = torch.tensor([0.1, 1.0], dtype=torch.float64)
+        with mock.patch.object(
+            matern_torch,
+            "matern_correlation_from_squared_distance_recurrence_value",
+            wraps=value_recurrence_function,
+        ) as recurrence:
+            matern_torch.matern_correlation_from_squared_distance(q, 1.37)
+        recurrence.assert_not_called()
+
+    def test_dispatch_configuration_rejects_invalid_mode(self):
+        with self.assertRaisesRegex(ValueError, "global.*nu_buckets"):
+            self.dispatch.mode = "invalid"
+
+    def test_stable_dispatch_threshold_requires_margin_at_larger_sizes(self):
+        threshold = matern_torch._stable_dispatch_threshold(
+            (128, 256, 512, 1024),
+            (0.8, 1.3, 1.1, 1.4),
+            1.2,
+        )
+        self.assertEqual(threshold, 1024)
+        self.assertIsNone(
+            matern_torch._stable_dispatch_threshold(
+                (128, 256), (0.8, 1.1), 1.2
+            )
+        )
+
+    def test_calibrated_profiles_include_global_and_bucket_thresholds(self):
+        rows = []
+        nu_values = (1.0, 5.0, 20.0, 40.0, 60.0)
+        for path in ("value", "gradient"):
+            for bucket_index, nu_value in enumerate(nu_values):
+                first_speedup = 1.1 if path == "value" and bucket_index == 0 else 1.3
+                rows.extend(
+                    (
+                        {
+                            "path": path,
+                            "size": 4,
+                            "nu": nu_value,
+                            "speedup": first_speedup,
+                        },
+                        {
+                            "path": path,
+                            "size": 8,
+                            "nu": nu_value,
+                            "speedup": 2.0,
+                        },
+                    )
+                )
+        profiles = matern_torch._calibrated_dispatch_profiles(
+            rows,
+            (4, 8),
+            (2.0, 10.0, 30.0, 50.0, 70.0),
+            1.2,
+        )
+        self.assertEqual(profiles["value"]["global_min_numel"], 8)
+        self.assertEqual(
+            profiles["value"]["bucket_min_numel"], (8, 4, 4, 4, 4)
+        )
+        self.assertEqual(profiles["gradient"]["global_min_numel"], 4)
+        self.assertEqual(
+            profiles["gradient"]["bucket_min_numel"], (4, 4, 4, 4, 4)
+        )
+
+    def test_calibration_updates_both_profiles_atomically(self):
+        profiles = {
+            "value": {
+                "global_min_numel": 16,
+                "bucket_min_numel": (16, 16, 8, 8, 4),
+            },
+            "gradient": {
+                "global_min_numel": 32,
+                "bucket_min_numel": (32, 16, 16, 8, 8),
+            },
+        }
+
+        def fake_value(q, _nu, _method):
+            return torch.ones_like(q)
+
+        def fake_gradient(q, _nu, _method):
+            return torch.ones_like(q), torch.ones_like(q), torch.ones(())
+
+        with mock.patch.object(
+            matern_torch, "_calibration_value", side_effect=fake_value
+        ), mock.patch.object(
+            matern_torch, "_calibration_gradient", side_effect=fake_gradient
+        ), mock.patch.object(
+            matern_torch,
+            "_paired_median_elapsed",
+            return_value=(1.0, 1.0, 1.0),
+        ), mock.patch.object(
+            matern_torch,
+            "_calibrated_dispatch_profiles",
+            return_value=profiles,
+        ):
+            result = matern_torch.calibrate_matern_dispatch(
+                sizes=(2,), warmup=0, repeat=1
+            )
+
+        self.assertEqual(self.dispatch.global_value_min_numel, 16)
+        self.assertEqual(self.dispatch.global_gradient_min_numel, 32)
+        self.assertEqual(
+            self.dispatch.bucket_value_min_numel, (16, 16, 8, 8, 4)
+        )
+        self.assertEqual(result["profiles"], profiles)
+        self.assertEqual(result["configuration"]["active_mode"], "global")
 
     def test_value_recurrence_matches_quadrature(self):
         q = torch.tensor(
@@ -110,7 +351,9 @@ class TestMaternRecurrence(unittest.TestCase):
         q = (x[:, None, :] - x[None, :, :]).square().sum(dim=2)
         for nu_value in (0.35, 1.37, 3.5, 20.3, 69.9):
             with self.subTest(nu=nu_value):
-                correlation = recurrence_or_fallback(q, nu_value)
+                correlation = value_recurrence_function(
+                    q, torch.tensor(nu_value, dtype=torch.float64)
+                )
                 eigenvalues = torch.linalg.eigvalsh(
                     0.5 * (correlation + correlation.T)
                 )
@@ -184,7 +427,7 @@ class TestMaternRecurrence(unittest.TestCase):
             with self.subTest(nu=nu_value):
                 self.assertTrue(
                     torch.autograd.gradcheck(
-                        recurrence_or_fallback,
+                        recurrence_function,
                         (q, nu),
                         eps=1.0e-6,
                         atol=2.0e-6,
@@ -273,6 +516,7 @@ class TestMaternRecurrence(unittest.TestCase):
                 value_recurrence.assert_not_called()
 
     def test_exact_half_integer_uses_recurrence(self):
+        self._set_all_thresholds(1)
         q = torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True)
         nu = torch.tensor(1.5, dtype=torch.float64, requires_grad=True)
         with mock.patch.object(
@@ -299,7 +543,7 @@ class TestMaternRecurrence(unittest.TestCase):
                     nu = torch.tensor(
                         nu_value, dtype=torch.float64, requires_grad=True
                     )
-                    correlation = recurrence_or_fallback(q_, nu)
+                    correlation = recurrence_function(q_, nu)
                     eigenvalues = torch.linalg.eigvalsh(
                         0.5 * (correlation + correlation.T)
                     )
@@ -308,6 +552,7 @@ class TestMaternRecurrence(unittest.TestCase):
                     )
 
     def test_recurrence_likelihood_and_reml_match_quadrature(self):
+        self._set_all_thresholds(1)
         x = torch.tensor(
             [
                 [0.02, 0.11],

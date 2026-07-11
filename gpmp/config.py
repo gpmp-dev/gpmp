@@ -12,6 +12,7 @@ This module defines a process-wide configuration object for GPmp.
 Responsibilities
 ----------------
 - Store runtime configuration (backend, dtype, device, seed, caches, logger).
+- Store process-local Torch Matérn dispatch profiles.
 - Detect and initialize the numerical backend before gpmp.num is loaded.
 - Expose a small API to query/update configuration values.
 
@@ -91,6 +92,109 @@ def _normalize_backend_spec(backend) -> str:
     return b
 
 
+class _MaternTorchDispatchConfig:
+    """Process-local dispatch settings for Torch Matérn evaluation."""
+
+    _VALID_MODES = ("global", "nu_buckets")
+
+    def __init__(self):
+        self._mode = "global"
+        self.calibrated_num_threads = 1
+        self.global_value_min_numel = 8192
+        self.global_gradient_min_numel = 8192
+        self.nu_bucket_upper_bounds = (2.0, 10.0, 30.0, 50.0, 70.0)
+        self.bucket_value_min_numel = (8192, 8192, 8192, 4096, 4096)
+        self.bucket_gradient_min_numel = (8192, 8192, 4096, 4096, 4096)
+
+    @property
+    def mode(self):
+        return self._mode
+
+    @mode.setter
+    def mode(self, value):
+        if value not in self._VALID_MODES:
+            raise ValueError(
+                "matern_torch_dispatch.mode must be 'global' or 'nu_buckets'."
+            )
+        self._mode = value
+
+    @staticmethod
+    def _validate_threshold(value, name):
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"{name} must be None or a positive integer.")
+        return value
+
+    def update_profiles(
+        self,
+        *,
+        calibrated_num_threads,
+        global_value_min_numel,
+        global_gradient_min_numel,
+        nu_bucket_upper_bounds,
+        bucket_value_min_numel,
+        bucket_gradient_min_numel,
+    ):
+        """Replace both dispatch profiles after validating the complete update."""
+
+        if (
+            isinstance(calibrated_num_threads, bool)
+            or not isinstance(calibrated_num_threads, int)
+            or calibrated_num_threads <= 0
+        ):
+            raise ValueError("calibrated_num_threads must be a positive integer.")
+
+        upper_bounds = tuple(float(value) for value in nu_bucket_upper_bounds)
+        if not upper_bounds or any(
+            left >= right for left, right in zip(upper_bounds, upper_bounds[1:])
+        ):
+            raise ValueError(
+                "nu_bucket_upper_bounds must be a nonempty increasing sequence."
+            )
+        if upper_bounds[-1] != 70.0:
+            raise ValueError("The last nu bucket upper bound must be 70.0.")
+
+        value_thresholds = tuple(bucket_value_min_numel)
+        gradient_thresholds = tuple(bucket_gradient_min_numel)
+        if len(value_thresholds) != len(upper_bounds) or len(
+            gradient_thresholds
+        ) != len(upper_bounds):
+            raise ValueError(
+                "Each Matérn dispatch bucket must have value and gradient thresholds."
+            )
+
+        global_value = self._validate_threshold(
+            global_value_min_numel, "global_value_min_numel"
+        )
+        global_gradient = self._validate_threshold(
+            global_gradient_min_numel, "global_gradient_min_numel"
+        )
+        value_thresholds = tuple(
+            self._validate_threshold(value, "bucket_value_min_numel")
+            for value in value_thresholds
+        )
+        gradient_thresholds = tuple(
+            self._validate_threshold(value, "bucket_gradient_min_numel")
+            for value in gradient_thresholds
+        )
+
+        self.calibrated_num_threads = calibrated_num_threads
+        self.global_value_min_numel = global_value
+        self.global_gradient_min_numel = global_gradient
+        self.nu_bucket_upper_bounds = upper_bounds
+        self.bucket_value_min_numel = value_thresholds
+        self.bucket_gradient_min_numel = gradient_thresholds
+
+    def __repr__(self):
+        return (
+            f"<_MaternTorchDispatchConfig mode={self.mode!r}, "
+            f"calibrated_num_threads={self.calibrated_num_threads}, "
+            f"global_value_min_numel={self.global_value_min_numel}, "
+            f"global_gradient_min_numel={self.global_gradient_min_numel}>"
+        )
+
+
 class _GPMPConfig:
     def __init__(self):
         self.version = __version__
@@ -106,6 +210,7 @@ class _GPMPConfig:
         self.device = "cpu"
         self.seed = 1234
         self.caches = {}
+        self.matern_torch_dispatch = _MaternTorchDispatchConfig()
 
         # Logger lives in config
         self.logger = logging.getLogger("gpmp")
@@ -125,6 +230,7 @@ class _GPMPConfig:
             f"dtype_resolved={self.dtype_resolved}, "
             f"device={self.device}, "
             f"seed={self.seed}, "
+            f"matern_dispatch_mode={self.matern_torch_dispatch.mode}, "
             f"caches={list(self.caches.keys())})"
         )
 
@@ -137,6 +243,7 @@ class _GPMPConfig:
             f"dtype_resolved={self.dtype_resolved!r}, "
             f"device={self.device!r}, "
             f"seed={self.seed!r}, "
+            f"matern_dispatch_mode={self.matern_torch_dispatch.mode!r}, "
             f"caches={list(self.caches.keys())}>"
         )
 

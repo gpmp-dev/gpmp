@@ -218,12 +218,12 @@ def matern_kernel(
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
         Numerical evaluation policy. With the Torch backend, the default
-        ``"auto"`` uses an order recurrence for eligible CPU float64 gradient
-        evaluations with scalar ``0.5 <= nu < 70``, a uniform expansion for
-        scalar ``nu >= 70``, and quadrature or exact formulas otherwise. The
-        NumPy backend uses SciPy. Use ``"quadrature"`` to force Torch
-        quadrature. Explicit ``"uniform_asymptotic"`` is Torch-only and
-        requires scalar ``nu >= 70``.
+        ``"auto"`` uses a size-calibrated recurrence for eligible CPU float64
+        value and first-derivative evaluations with scalar ``nu < 70``, a
+        uniform expansion for scalar ``nu >= 70``, and quadrature or exact
+        formulas otherwise. The NumPy backend uses SciPy. Use ``"quadrature"``
+        to force Torch quadrature. Explicit ``"uniform_asymptotic"`` is
+        Torch-only and requires scalar ``nu >= 70``.
 
     Returns
     -------
@@ -393,12 +393,12 @@ def matern_covariance(
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
         Numerical evaluation policy. With the Torch backend, the default
-        ``"auto"`` uses an order recurrence for eligible CPU float64 gradient
-        evaluations with scalar ``0.5 <= nu < 70``, a uniform expansion for
-        scalar ``nu >= 70``, and quadrature or exact formulas otherwise. The
-        NumPy backend uses SciPy. Use ``"quadrature"`` to force Torch
-        quadrature. Explicit ``"uniform_asymptotic"`` is Torch-only and
-        requires scalar ``nu >= 70``.
+        ``"auto"`` uses a size-calibrated recurrence for eligible CPU float64
+        value and first-derivative evaluations with scalar ``nu < 70``, a
+        uniform expansion for scalar ``nu >= 70``, and quadrature or exact
+        formulas otherwise. The NumPy backend uses SciPy. Use ``"quadrature"``
+        to force Torch quadrature. Explicit ``"uniform_asymptotic"`` is
+        Torch-only and requires scalar ``nu >= 70``.
 
     Returns
     -------
