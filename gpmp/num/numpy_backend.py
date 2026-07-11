@@ -524,13 +524,23 @@ def random_generator():
     """Return the NumPy-compatible random generator controlled by set_seed."""
     return _np_rng
 
-def rand(*shape: int) -> ArrayLike:
+
+def _normalize_random_shape(shape):
+    if len(shape) == 1 and isinstance(shape[0], tuple):
+        return shape[0]
+    return shape
+
+
+def rand(*shape: Union[int, Tuple[int, ...]]) -> ArrayLike:
+    shape = _normalize_random_shape(shape)
     try:
         return _np_rng.random(shape, dtype=_np_dtype)
     except TypeError:
         return _np_rng.random(shape).astype(_np_dtype, copy=False)
 
-def randn(*shape: int) -> ArrayLike:
+
+def randn(*shape: Union[int, Tuple[int, ...]]) -> ArrayLike:
+    shape = _normalize_random_shape(shape)
     return _np_rng.normal(loc=0, scale=1, size=shape).astype(_np_dtype, copy=False)
 
 def choice(

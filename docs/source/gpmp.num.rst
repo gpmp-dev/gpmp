@@ -667,8 +667,7 @@ Random functions use GPmp's process-wide random generators. Call
 resets the NumPy-compatible generator returned by :func:`random_generator`,
 which is used by SciPy/NumPy utilities such as design generation.
 
-Random constructors use positional dimensions, unlike deterministic
-constructors:
+Random constructors accept positional dimensions or a shape tuple:
 
 .. code-block:: python
 
@@ -689,8 +688,9 @@ constructors:
 
    Draw independent uniform random numbers on ``[0, 1)``.
 
-   Dimensions are passed as positional integers. ``rand(2, 3)`` returns an array
-   with shape ``(2, 3)``. ``rand()`` returns a scalar backend object.
+   Dimensions can be passed as positional integers or as one tuple.
+   ``rand(2, 3)`` and ``rand((2, 3))`` both return an array with shape
+   ``(2, 3)``. ``rand()`` returns a scalar backend object.
 
 .. py:function:: randn(*shape)
 
