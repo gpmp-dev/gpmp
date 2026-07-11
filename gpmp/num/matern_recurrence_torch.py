@@ -4,12 +4,13 @@
 # Copyright (c) 2022-2026, CentraleSupelec
 # License: GPLv3 (see LICENSE)
 # --------------------------------------------------------------
-"""Private first-order Torch evaluation of the Matérn recurrence.
+"""Private Torch evaluation of the Matérn recurrence.
 
 The implementation reduces the Bessel order to ``[-1/2, 1/2)``, evaluates
 the two starting orders with Temme, Miller, or large-argument formulas, then
-lifts the order by recurrence. It is restricted to scalar ``nu`` and CPU
-float64. Its custom backward supplies first derivatives only.
+lifts the order by recurrence. It provides separate value-only and
+first-derivative paths for scalar ``nu`` and CPU float64. The custom backward
+supplies first derivatives only.
 
 This module is not exported through :mod:`gpmp.num`. The dispatcher in
 ``matern_torch`` retains the existing implementation for unsupported cases.
@@ -84,6 +85,16 @@ def _order_is_stable_for_recurrence(nu: torch.Tensor) -> bool:
     return distance <= exact_tolerance or distance > _HALF_INTEGER_BOUNDARY_WIDTH
 
 
+def _sinhc(x: torch.Tensor) -> torch.Tensor:
+    """Return sinh(x)/x without cancellation at zero."""
+
+    small = torch.abs(x) < 1.0e-4
+    x2 = x.square()
+    series = 1.0 + x2 / 6.0 + x2.square() / 120.0 + x2.pow(3) / 5040.0
+    safe_x = torch.where(small, torch.ones_like(x), x)
+    return torch.where(small, series, torch.sinh(x) / safe_x)
+
+
 def _sinhc_with_derivative(
     x: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -143,6 +154,23 @@ def _pi_mu_over_sin_pi_mu_with_derivative(
         torch.where(small, value_series, value),
         torch.where(small, derivative_series, derivative),
     )
+
+
+def _temme_g1(mu: torch.Tensor) -> torch.Tensor:
+    if bool((torch.abs(mu.detach()) > 0.1).item()):
+        t1 = torch.exp(-torch.lgamma(1.0 - mu))
+        t2 = torch.exp(-torch.lgamma(1.0 + mu))
+        return (t1 - t2) / (2.0 * mu)
+
+    mu2 = mu.square()
+    power = torch.ones_like(mu)
+    value = torch.as_tensor(
+        _TEMME_G1_COEFFICIENTS[0], dtype=mu.dtype, device=mu.device
+    )
+    for coefficient in _TEMME_G1_COEFFICIENTS[1:]:
+        power = power * mu2
+        value = value + coefficient * power
+    return -value
 
 
 def _temme_g1_with_derivative(
@@ -215,6 +243,158 @@ def _scaled_exp1(x: torch.Tensor, tolerance: float) -> torch.Tensor:
             raise RuntimeError("scaled E1 continued fraction did not converge")
         output[large] = value
     return output
+
+
+def _small_argument_start(
+    z: torch.Tensor, mu: torch.Tensor, tolerance: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return reduced-order scaled K values for z <= 2."""
+
+    mu2 = mu.square()
+    t1_gamma = torch.exp(-torch.lgamma(1.0 - mu))
+    t2_gamma = torch.exp(-torch.lgamma(1.0 + mu))
+    g1 = _temme_g1(mu)
+    g2 = 0.5 * (t1_gamma + t2_gamma)
+
+    rx = 2.0 / z
+    log_rx = torch.log(rx)
+    fmu = mu * log_rx
+    fc = 1.0 / torch.sinc(mu)
+    f = fc * (g1 * torch.cosh(fmu) + g2 * log_rx * _sinhc(fmu))
+    exp_fmu = torch.exp(fmu)
+    p = 0.5 * exp_fmu / t2_gamma
+    q = 0.5 / (exp_fmu * t1_gamma)
+
+    ak = torch.ones((), dtype=z.dtype, device=z.device)
+    ck = torch.ones_like(z)
+    bk = torch.ones((), dtype=z.dtype, device=z.device)
+    s1 = f
+    s2 = p.expand_as(z)
+    cx = 0.25 * z.square()
+
+    for _ in range(_MAX_SERIES_TERMS):
+        f = (ak * f + p + q) / (bk - mu2)
+        p = p / (ak - mu)
+        q = q / (ak + mu)
+        ck = ck * cx / ak
+        term1 = ck * f
+        s1 = s1 + term1
+        term2 = ck * (p - ak * f)
+        s2 = s2 + term2
+        error = (
+            torch.abs(term1) / (1.0 + torch.abs(s1))
+            + torch.abs(term2) / (1.0 + torch.abs(s2))
+        )
+        if bool(torch.all(error <= tolerance).item()):
+            break
+        bk = bk + 2.0 * ak + 1.0
+        ak = ak + 1.0
+    else:
+        raise RuntimeError("Temme series did not converge")
+
+    scale = torch.exp(z)
+    return s1 * scale, s2 * rx * scale
+
+
+def _miller_start(
+    z: torch.Tensor, mu: torch.Tensor, tolerance: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return reduced-order scaled K values for 2 < z <= 17."""
+
+    mu2 = mu.square()
+    etest = torch.cos(math.pi * mu) / (math.pi * z * tolerance)
+    fks = torch.ones((), dtype=z.dtype, device=z.device)
+    fhs = torch.full((), 0.25, dtype=z.dtype, device=z.device)
+    fk = torch.zeros((), dtype=z.dtype, device=z.device)
+    ck = 2.0 * z + 2.0
+    p1 = torch.zeros_like(z)
+    p2 = torch.ones_like(z)
+    a_values: list[torch.Tensor] = []
+    b_values: list[torch.Tensor] = []
+
+    for _ in range(_MAX_MILLER_TERMS):
+        fk = fk + 1.0
+        ak = (fhs - mu2) / (fks + fk)
+        bk = ck / (fk + 1.0)
+        p1, p2 = p2, bk * p2 - ak * p1
+        a_values.append(ak)
+        b_values.append(bk)
+        ck = ck + 2.0
+        fks = fks + 2.0 * fk + 1.0
+        fhs = fhs + 2.0 * fk
+        if bool(torch.all(etest <= fk * p1).item()):
+            break
+    else:
+        raise RuntimeError("Miller iteration did not converge")
+
+    total = torch.ones_like(z)
+    p1 = torch.zeros_like(z)
+    p2 = torch.ones_like(z)
+    for ak, bk in zip(reversed(a_values), reversed(b_values)):
+        p1, p2 = p2, (bk * p2 - p1) / ak
+        total = total + p2
+
+    coefficient = math.sqrt(math.pi / 2.0) / torch.sqrt(z)
+    k_mu = coefficient * p2 / total
+    k_mu1 = k_mu * (z + mu + 0.5 - p1 / p2) / z
+    return k_mu, k_mu1
+
+
+def _large_argument_one_order(
+    z: torch.Tensor, order: torch.Tensor, tolerance: float
+) -> torch.Tensor:
+    coefficient = math.sqrt(math.pi / 2.0) / torch.sqrt(z)
+    order_term = (2.0 * order).square()
+    ex = 8.0 * z
+    series = torch.ones_like(z)
+    term = torch.ones_like(z)
+    dk = ex
+    ak = torch.zeros((), dtype=z.dtype, device=z.device)
+    sqk = torch.ones((), dtype=z.dtype, device=z.device)
+
+    for _ in range(_MAX_ASYMPTOTIC_TERMS):
+        term = term * (order_term - sqk) / dk
+        series = series + term
+        if bool(torch.all(torch.abs(term) <= tolerance).item()):
+            break
+        dk = dk + ex
+        ak = ak + 8.0
+        sqk = sqk + ak
+    return coefficient * series
+
+
+def _reduced_order_start(
+    z: torch.Tensor, mu: torch.Tensor, tolerance: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    exact_half = math.isclose(
+        float(mu.detach().item()),
+        -0.5,
+        rel_tol=0.0,
+        abs_tol=4.0 * torch.finfo(z.dtype).eps,
+    )
+    if exact_half:
+        value = math.sqrt(math.pi / 2.0) / torch.sqrt(z)
+        return value, value
+
+    k_mu = torch.empty_like(z)
+    k_mu1 = torch.empty_like(z)
+    small = z <= _SMALL_Z_LIMIT
+    middle = (z > _SMALL_Z_LIMIT) & (z <= _LARGE_Z_LIMIT)
+    large = z > _LARGE_Z_LIMIT
+    if bool(torch.any(small).item()):
+        k_mu[small], k_mu1[small] = _small_argument_start(
+            z[small], mu, tolerance
+        )
+    if bool(torch.any(middle).item()):
+        k_mu[middle], k_mu1[middle] = _miller_start(
+            z[middle], mu, tolerance
+        )
+    if bool(torch.any(large).item()):
+        k_mu[large] = _large_argument_one_order(z[large], mu, tolerance)
+        k_mu1[large] = _large_argument_one_order(
+            z[large], mu + 1.0, tolerance
+        )
+    return k_mu, k_mu1
 
 
 def _small_argument_start_with_order_derivative(
@@ -483,35 +663,52 @@ def _forward_order_recurrence_aux(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Return log Kve, Kve_(nu-1)/Kve_nu, and d log Kve/dnu."""
 
-    log_k_mu = torch.log(k_mu)
-    log_k_mu1 = torch.log(k_mu1)
-    dlog_k_mu = dk_mu / k_mu
-    dlog_k_mu1 = dk_mu1 / k_mu1
     if integer_order == 0:
-        previous_over_target = k_mu1 / k_mu - 2.0 * mu / z
-        return log_k_mu, previous_over_target, dlog_k_mu
+        return torch.log(k_mu), k_mu1 / k_mu - 2.0 * mu / z, dk_mu / k_mu
 
-    log_previous = log_k_mu
-    dlog_previous = dlog_k_mu
-    log_current = log_k_mu1
-    dlog_current = dlog_k_mu1
+    ratio, ratio_derivative = _quotient_with_derivative(
+        k_mu1, dk_mu1, k_mu, dk_mu
+    )
+    log_current = torch.log(k_mu1)
+    dlog_current = dk_mu1 / k_mu1
     current_order = mu + 1.0
     for _ in range(integer_order - 1):
-        coefficient = 2.0 * current_order / z
-        log_coefficient_current = torch.log(coefficient) + log_current
-        log_following = torch.logaddexp(log_previous, log_coefficient_current)
-        previous_weight = torch.exp(log_previous - log_following)
-        current_weight = torch.exp(log_coefficient_current - log_following)
-        dlog_following = (
-            previous_weight * dlog_previous
-            + current_weight * (dlog_current + 1.0 / current_order)
+        next_ratio = 2.0 * current_order / z + 1.0 / ratio
+        next_ratio_derivative = (
+            2.0 / z - ratio_derivative / ratio / ratio
         )
-        log_previous, log_current = log_current, log_following
-        dlog_previous, dlog_current = dlog_current, dlog_following
+        log_current = log_current + torch.log(next_ratio)
+        dlog_current = dlog_current + next_ratio_derivative / next_ratio
+        ratio, ratio_derivative = next_ratio, next_ratio_derivative
         current_order = current_order + 1.0
 
-    previous_over_target = torch.exp(log_previous - log_current)
-    return log_current, previous_over_target, dlog_current
+    return log_current, 1.0 / ratio, dlog_current
+
+
+def _log_scaled_bessel_k_recurrence_value(
+    nu: torch.Tensor,
+    z: torch.Tensor,
+) -> torch.Tensor:
+    """Return log(exp(z) K_nu(z)) without computing order derivatives."""
+
+    if bool(torch.any(z <= 0.0).item()):
+        raise ValueError("z must be positive")
+
+    tolerance = max(torch.finfo(z.dtype).eps / 2.0, 1.0e-15)
+    integer_order, mu = _reduced_order(nu)
+    z_flat = z.reshape(-1)
+    k_mu, k_mu1 = _reduced_order_start(z_flat, mu, tolerance)
+    if integer_order == 0:
+        log_kve = torch.log(k_mu)
+    else:
+        ratio = k_mu1 / k_mu
+        log_kve = torch.log(k_mu1)
+        current_order = mu + 1.0
+        for _ in range(integer_order - 1):
+            ratio = 2.0 * current_order / z_flat + 1.0 / ratio
+            log_kve = log_kve + torch.log(ratio)
+            current_order = current_order + 1.0
+    return log_kve.reshape(z.shape)
 
 
 def _log_scaled_bessel_k_recurrence_aux(
@@ -609,6 +806,38 @@ def _matern_correlation_squared_aux(
         "drho_dq": drho_dq.reshape(out_shape),
         "drho_dnu": drho_dnu.reshape(out_shape),
     }
+
+
+def matern_correlation_from_squared_distance_recurrence_value(
+    q: torch.Tensor,
+    nu: torch.Tensor,
+) -> torch.Tensor:
+    """Evaluate the private value-only CPU-float64 scalar-order recurrence."""
+
+    _require_supported_inputs(q, nu)
+    if q.requires_grad or nu.requires_grad:
+        raise ValueError("the value-only Matérn recurrence does not track gradients")
+
+    out_shape = q.shape
+    q_flat = q.reshape(-1)
+    nu0 = nu.reshape(())
+    rho = torch.ones_like(q_flat)
+    positive = q_flat > 0.0
+    if not bool(torch.any(positive).item()):
+        return rho.reshape(out_shape)
+
+    q_positive = q_flat[positive]
+    z = torch.sqrt(2.0 * nu0 * q_positive)
+    log_kve = _log_scaled_bessel_k_recurrence_value(nu0, z)
+    log_rho = (
+        (1.0 - nu0) * _LOG2
+        - torch.lgamma(nu0)
+        + nu0 * torch.log(z)
+        - z
+        + log_kve
+    )
+    rho[positive] = torch.exp(log_rho)
+    return rho.reshape(out_shape)
 
 
 class _MaternRecurrenceFunction(torch.autograd.Function):

@@ -148,9 +148,24 @@ class TestMatern(unittest.TestCase):
             q, 20.3, large_nu_method="quadrature"
         )
         automatic = gnp.matern_correlation_from_squared_distance(q, 20.3)
-        self.assertTrue(
-            np.allclose(_to_numpy(automatic), _to_numpy(reference), rtol=0.0, atol=0.0)
-        )
+        if _backend_name() == "torch":
+            self.assertTrue(
+                np.allclose(
+                    _to_numpy(automatic),
+                    _to_numpy(reference),
+                    rtol=1.0e-10,
+                    atol=5.0e-12,
+                )
+            )
+        else:
+            self.assertTrue(
+                np.allclose(
+                    _to_numpy(automatic),
+                    _to_numpy(reference),
+                    rtol=0.0,
+                    atol=0.0,
+                )
+            )
 
     @unittest.skipUnless(_backend_name() == "numpy", "NumPy-only large-nu check")
     def test_matern_numpy_rejects_torch_uniform_method(self):
@@ -442,9 +457,17 @@ class TestMatern(unittest.TestCase):
         )
         self.assertTrue(torch.isfinite(grad_nu))
 
+        tiny_q = torch.tensor([0.5e-200], dtype=torch.float64)
+        tiny_value = gnp.matern_correlation_from_squared_distance(tiny_q, 1.0)
+        self.assertTrue(torch.isfinite(tiny_value).all())
+        self.assertTrue(
+            torch.allclose(tiny_value, torch.ones_like(tiny_value), atol=1.0e-12)
+        )
         with self.assertRaisesRegex(ValueError, "supported quadrature interval"):
             gnp.matern_correlation_from_squared_distance(
-                torch.tensor([0.5e-200], dtype=torch.float64), 1.0
+                tiny_q,
+                1.0,
+                large_nu_method="quadrature",
             )
 
     @unittest.skipUnless(_backend_name() == "torch", "Torch-only large-nu check")

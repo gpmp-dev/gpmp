@@ -17,6 +17,7 @@ import torch
 from .matern_recurrence_torch import (
     _order_is_stable_for_recurrence,
     matern_correlation_from_squared_distance_recurrence,
+    matern_correlation_from_squared_distance_recurrence_value,
 )
 
 # Quadrature defaults.
@@ -929,7 +930,7 @@ def _matern_correlation_from_squared_distance_recurrence_or_fallback(
             t_max=float(t_max),
         )
 
-    use_recurrence = (
+    scalar_cpu_float64_recurrence = (
         derivative_order == 1
         and large_nu_method == LARGE_NU_METHOD_AUTO
         and q_t.device.type == "cpu"
@@ -937,15 +938,25 @@ def _matern_correlation_from_squared_distance_recurrence_or_fallback(
         and nu_t.dtype == torch.float64
         and nu_t.numel() == 1
         and bool(
-            0.5
-            <= nu_t.detach().reshape(()).item()
-            < LARGE_NU_UNIFORM_THRESHOLD
+            0.0 < nu_t.detach().reshape(()).item() < LARGE_NU_UNIFORM_THRESHOLD
         )
-        and (q_t.requires_grad or nu_t.requires_grad)
+    )
+    requires_grad = q_t.requires_grad or nu_t.requires_grad
+    use_value_recurrence = (
+        scalar_cpu_float64_recurrence
+        and not requires_grad
+        and not half_integer_code
+    )
+    use_derivative_recurrence = (
+        scalar_cpu_float64_recurrence
+        and nu_t.detach().reshape(()).item() >= 0.5
+        and requires_grad
         and not (half_integer_code and not nu_t.requires_grad)
         and _order_is_stable_for_recurrence(nu_t)
     )
-    if use_recurrence:
+    if use_value_recurrence:
+        return matern_correlation_from_squared_distance_recurrence_value(q_t, nu_t)
+    if use_derivative_recurrence:
         return matern_correlation_from_squared_distance_recurrence(q_t, nu_t)
 
     return _matern_correlation_from_squared_distance_nonrecurrence(
@@ -970,10 +981,11 @@ def matern_correlation_from_squared_distance(
 
     ``q`` is the nonnegative squared scaled distance. At ``q == 0`` the
     backward pass uses the covariance-diagonal convention ``d rho / d q = 0``.
-    With ``large_nu_method="auto"``, eligible CPU float64 evaluations with
-    scalar ``0.5 <= nu < 70`` use an order recurrence when gradients are
-    required, scalar ``nu >= 70`` uses a uniform large-order expansion, and
-    remaining cases use quadrature or fixed half-integer formulas. Explicit
+    With ``large_nu_method="auto"``, eligible scalar CPU float64 evaluations
+    below the large-order threshold use a value-only recurrence or a recurrence
+    with an explicit first derivative. Fixed half-integer values without
+    gradients use their closed forms. Scalar ``nu >= 70`` uses a uniform
+    large-order expansion, and remaining cases use quadrature. Explicit
     ``"quadrature"`` bypasses the recurrence and half-integer shortcuts.
     Explicit ``"uniform_asymptotic"`` requires scalar ``nu >= 70``.
     """

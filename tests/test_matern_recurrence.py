@@ -19,11 +19,15 @@ if TORCH_BACKEND:
     recurrence_function = (
         matern_torch.matern_correlation_from_squared_distance_recurrence
     )
+    value_recurrence_function = (
+        matern_torch.matern_correlation_from_squared_distance_recurrence_value
+    )
 else:
     torch = None
     matern_torch = None
     recurrence_or_fallback = None
     recurrence_function = None
+    value_recurrence_function = None
 
 
 @unittest.skipUnless(TORCH_BACKEND, "Torch-only Matérn recurrence checks")
@@ -53,6 +57,75 @@ class TestMaternRecurrence(unittest.TestCase):
             value = matern_torch.matern_correlation_from_squared_distance(q, nu)
             value.sum().backward()
         recurrence.assert_called_once()
+
+    def test_public_path_uses_value_recurrence_without_gradients(self):
+        q = torch.tensor([0.0, 0.1, 1.0], dtype=torch.float64)
+        for nu_value in (0.35, 1.37):
+            with self.subTest(nu=nu_value):
+                nu = torch.tensor(nu_value, dtype=torch.float64)
+                with mock.patch.object(
+                    matern_torch,
+                    "matern_correlation_from_squared_distance_recurrence_value",
+                    wraps=value_recurrence_function,
+                ) as recurrence:
+                    value = matern_torch.matern_correlation_from_squared_distance(
+                        q, nu
+                    )
+                recurrence.assert_called_once()
+                self.assertFalse(value.requires_grad)
+
+    def test_value_recurrence_matches_quadrature(self):
+        q = torch.tensor(
+            [0.0, 1.0e-12, 1.0e-6, 0.1, 1.0, 10.0, 100.0],
+            dtype=torch.float64,
+        )
+        for nu_value in (
+            0.05,
+            0.35,
+            0.5 + 1.0e-8,
+            1.37,
+            1.5 - 1.0e-8,
+            3.5,
+            5.0,
+            20.3,
+            40.0,
+            69.9,
+        ):
+            with self.subTest(nu=nu_value):
+                nu = torch.tensor(nu_value, dtype=torch.float64)
+                actual = value_recurrence_function(q, nu)
+                reference = matern_torch.matern_correlation_from_squared_distance(
+                    q,
+                    nu,
+                    large_nu_method="quadrature",
+                )
+                self.assertTrue(
+                    torch.allclose(actual, reference, rtol=1.0e-10, atol=5.0e-12)
+                )
+
+    def test_value_recurrence_covariance_is_psd_to_roundoff(self):
+        generator = torch.Generator().manual_seed(7132)
+        x = torch.randn((24, 2), dtype=torch.float64, generator=generator)
+        x = torch.cat((x, x[:2] + 1.0e-9), dim=0)
+        q = (x[:, None, :] - x[None, :, :]).square().sum(dim=2)
+        for nu_value in (0.35, 1.37, 3.5, 20.3, 69.9):
+            with self.subTest(nu=nu_value):
+                correlation = recurrence_or_fallback(q, nu_value)
+                eigenvalues = torch.linalg.eigvalsh(
+                    0.5 * (correlation + correlation.T)
+                )
+                self.assertGreaterEqual(float(eigenvalues[0]), -1.0e-10)
+
+    def test_fixed_half_integer_without_gradients_keeps_closed_form(self):
+        q = torch.tensor([0.0, 0.1, 1.0], dtype=torch.float64)
+        nu = torch.tensor(1.5, dtype=torch.float64)
+        with mock.patch.object(
+            matern_torch,
+            "matern_correlation_from_squared_distance_recurrence_value",
+            wraps=value_recurrence_function,
+        ) as recurrence:
+            matern_torch.matern_correlation_from_squared_distance(q, nu)
+        recurrence.assert_not_called()
 
     def test_recurrence_matches_quadrature_values_and_gradients(self):
         q_values = torch.tensor(
@@ -170,11 +243,6 @@ class TestMaternRecurrence(unittest.TestCase):
                 {},
             ),
             (
-                torch.tensor([0.1, 1.0], dtype=torch.float64),
-                torch.tensor(1.37, dtype=torch.float64),
-                {},
-            ),
-            (
                 torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True),
                 torch.tensor(1.5, dtype=torch.float64),
                 {},
@@ -192,11 +260,17 @@ class TestMaternRecurrence(unittest.TestCase):
                     matern_torch,
                     "matern_correlation_from_squared_distance_recurrence",
                     wraps=recurrence_function,
-                ) as recurrence:
-                    matern_torch.matern_correlation_from_squared_distance(
-                        q, nu, **kwargs
-                    )
-                recurrence.assert_not_called()
+                ) as derivative_recurrence:
+                    with mock.patch.object(
+                        matern_torch,
+                        "matern_correlation_from_squared_distance_recurrence_value",
+                        wraps=value_recurrence_function,
+                    ) as value_recurrence:
+                        matern_torch.matern_correlation_from_squared_distance(
+                            q, nu, **kwargs
+                        )
+                derivative_recurrence.assert_not_called()
+                value_recurrence.assert_not_called()
 
     def test_exact_half_integer_uses_recurrence(self):
         q = torch.tensor([0.1, 1.0], dtype=torch.float64, requires_grad=True)
