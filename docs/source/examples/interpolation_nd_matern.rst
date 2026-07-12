@@ -3,15 +3,15 @@ Higher-dimensional interpolation with Matérn regularity selection
 
 This example is the ``matern`` counterpart of :doc:`interpolation_nd`. It uses
 ``gp.kernel.matern_covariance`` and selects ``nu`` together with the variance
-and lengthscales.
+and lengthscales. The illustration uses the Hartmann4 test function with 80
+observation points and 1,000 independent test points in :math:`[0,1]^4`.
 
 What this example does
 ----------------------
 
-The script builds the same type of high-dimensional interpolation workflow as
-``gpmp_example04_nd.py``:
+The script builds a high-dimensional interpolation workflow for Hartmann4:
 
-* choose a benchmark function and generate observation and test points,
+* generate observation and test points in :math:`[0,1]^4`,
 * build a GP model with a constant mean basis,
 * select covariance parameters by REML,
 * predict independent test points,

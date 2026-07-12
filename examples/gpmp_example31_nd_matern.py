@@ -94,7 +94,7 @@ def visualize_predictions(problem_name, zt, zpm):
 
 
 def main():
-    problem = 5
+    problem = 1
     problem_name, f, dim, box, ni, xi, nt, xt = choose_test_case(problem)
 
     zi = f(xi)
