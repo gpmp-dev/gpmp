@@ -20,29 +20,27 @@ Features
   parameter-selection criteria.
 * Posterior parameter sampling with MH, NUTS, and SMC samplers.
 * Leave-one-out diagnostics, model reports, and selection-criterion plots.
-* Conditional sample paths and Matérn covariance functions, including fixed
-  half-integer regularity and selection of the Matérn regularity parameter.
+* Conditional sample paths.
+* Classical covariance functions and a callable interface that makes new
+  covariance functions easy to add.
+* Matérn covariance functions with fixed half-integer regularity or a
+  continuous regularity parameter :math:`\nu > 0`, which can be selected
+  jointly with variance and lengthscales.
 
 Positioning
 -----------
 
-Users provide the mean and covariance functions. GPmp supplies covariance
-kernels, parameter initialization and selection routines, numerical backends,
-diagnostics, and posterior samplers.
+GPmp is intended for research and for integration into GP-based algorithms. It
+favors a small, explicit API over a broad catalog of model classes. Modeling
+assumptions and numerical operations remain visible in the code, and the
+components can be inspected and modified. GPmp currently focuses on exact GP
+computations. Large-scale approximate inference is not implemented.
 
-* `GPyTorch <https://docs.gpytorch.ai/>`_,
-  `GPflow <https://gpflow.github.io/GPflow/>`_, and
-  `GPJax <https://docs.jaxgaussianprocesses.com/>`_ provide APIs for
-  scalable, variational, deep, or multi-output GP models.
-* `SMT <https://smt.readthedocs.io/>`_ provides engineering surrogate
-  tools, with sampling methods, mixed variables, and several
-  surrogate model families.
-* `scikit-learn <https://scikit-learn.org/stable/modules/gaussian_process.html>`_
-  provides a stable estimator API for standard GP regression and
-  classification.
-
-GPmp exposes parameter selection, diagnostics, and exact Gaussian-process
-computations in code that can be adapted for GP-based algorithms.
+The companion package
+`gpmp-contrib <https://github.com/gpmp-dev/gpmp-contrib>`_ builds on GPmp to
+provide model containers and complete procedures for computer experiments,
+including Bayesian optimization, excursion-set estimation, set inversion,
+and sequential design.
 
 Installation from source
 ------------------------
@@ -67,13 +65,6 @@ Documentation contents
   kernels, parameter objects, diagnostics, samplers, optional dataloaders,
   plotting functions, designs, and test functions.
 * :doc:`references` lists the literature cited by the tutorial and examples.
-
-Related package
----------------
-
-`gpmp-contrib <https://github.com/gpmp-dev/gpmp-contrib>`_ extends GPmp with
-computer-experiment objects, model containers, sequential strategies,
-optimization criteria, set-estimation tools, and reGP utilities.
 
 .. toctree::
    :hidden:
