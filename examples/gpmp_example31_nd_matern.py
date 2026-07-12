@@ -70,7 +70,7 @@ def choose_test_case(problem):
         f = gp.misc.testfunctions.ishigami
         dim = 3
         box = [[-gnp.pi] * 3, [gnp.pi] * 3]
-        ni = 200
+        ni = 50
         xi = gp.misc.designs.ldrandunif(dim, ni, box)
         nt = 1000
         xt = gp.misc.designs.ldrandunif(dim, nt, box)
@@ -116,7 +116,7 @@ def main():
         ind=[1],
         param_names=["log(sigma2)", "log(nu)"]
         + [f"-log(rho_{j})" for j in range(dim)],
-        param_box=[[gnp.log(0.2)], [gnp.log(300.0)]],
+        param_box=[[gnp.log(0.2)], [gnp.log(10000.0)]],
         n_points=100,
         criterion_name="negative restricted log-likelihood",
         criterion_name_full="REML profile as a function of log(nu)",
