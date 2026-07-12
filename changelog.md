@@ -1,3 +1,6 @@
+- Unreleased fixes
+  * num/matern_numpy.py: use the uniform large-order expansion for scalar nu >= 70
+
 - 0.9.38 continuous Matérn, parameter selection, and numerical updates
   * kernel/matern.py: add continuous-regularity Matérn covariance functions
   * num/matern_*.py: add NumPy and differentiable Torch numerical paths

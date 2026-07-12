@@ -650,12 +650,13 @@ Matérn correlation primitive
    has their broadcast shape and uses the active backend. At ``q == 0``, the
    value is exactly one.
 
-   ``large_nu_method`` accepts ``"auto"`` and ``"quadrature"`` with both
-   backends. The Torch backend also accepts ``"uniform_asymptotic"`` for scalar
-   ``nu >= 70``. Under ``"auto"``, eligible CPU float64 value and
-   first-derivative evaluations use either the Torch recurrence or quadrature
-   according to the calibrated dispatch profile. ``nodes`` and ``t_max``
-   control the base Torch quadrature rule and have no effect with NumPy. See
+   ``large_nu_method`` accepts ``"auto"``, ``"quadrature"``, and
+   ``"uniform_asymptotic"`` with both backends. The uniform expansion requires
+   scalar ``nu >= 70``. Under ``"auto"``, both backends use this expansion in
+   that range. Below it, eligible CPU float64 Torch evaluations use either a
+   recurrence or quadrature according to the calibrated dispatch profile,
+   while NumPy uses SciPy. ``nodes`` and ``t_max`` control the base Torch
+   quadrature rule and have no effect with NumPy. See
    :doc:`gpmp.kernel.matern_numerics` for the dispatch policy, scaling
    convention, and Torch derivatives.
 

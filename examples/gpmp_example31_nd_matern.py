@@ -15,8 +15,6 @@ Copyright (c) 2022-2026, CentraleSupelec
 License: GPLv3 (see LICENSE)
 """
 
-import matplotlib.pyplot as plt
-
 import gpmp as gp
 import gpmp.num as gnp
 
@@ -83,14 +81,16 @@ def constant_mean(x, param):
 
 
 def visualize_predictions(problem_name, zt, zpm):
-    plt.figure()
-    plt.plot(zt, zpm, "ko")
-    (xmin, xmax), (ymin, ymax) = plt.xlim(), plt.ylim()
+    fig = gp.plot.Figure()
+    fig.plot(zt, zpm, "ko", markersize=3)
+    (xmin, xmax), (ymin, ymax) = fig.ax.get_xlim(), fig.ax.get_ylim()
     xmin = min(xmin, ymin)
     xmax = max(xmax, ymax)
-    plt.plot([xmin, xmax], [xmin, xmax], "--")
-    plt.title(problem_name)
-    plt.show()
+    fig.plot([xmin, xmax], [xmin, xmax], "--", linewidth=1)
+    fig.xylabels("reference values", "posterior mean")
+    fig.title(f"{problem_name}: test predictions")
+    fig.grid()
+    fig.show()
 
 
 def main():

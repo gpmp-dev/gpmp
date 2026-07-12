@@ -212,18 +212,17 @@ def matern_kernel(
     h : scalar or array_like
         Scaled distance.
     nodes : int, optional
-        Base number of quadrature nodes used by the Torch backend. The NumPy
-        backend accepts this argument for API consistency and uses SciPy.
+        Base number of quadrature nodes used by the Torch backend. NumPy
+        accepts this argument for API consistency, but it has no effect.
     t_max : float, optional
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
-        Numerical evaluation policy. With the Torch backend, the default
-        ``"auto"`` uses a size-calibrated recurrence for eligible CPU float64
-        value and first-derivative evaluations with scalar ``nu < 70``, a
-        uniform expansion for scalar ``nu >= 70``, and quadrature or exact
-        formulas otherwise. The NumPy backend uses SciPy. Use ``"quadrature"``
-        to force Torch quadrature. Explicit ``"uniform_asymptotic"`` is
-        Torch-only and requires scalar ``nu >= 70``.
+        Numerical evaluation policy. In both backends, the default ``"auto"``
+        uses a uniform expansion for scalar ``nu >= 70``. Below this threshold,
+        NumPy uses SciPy, while Torch selects among exact formulas, calibrated
+        recurrences, and quadrature. ``"quadrature"`` forces the SciPy path in
+        NumPy and quadrature in Torch. Explicit ``"uniform_asymptotic"``
+        requires scalar ``nu >= 70``.
 
     Returns
     -------
@@ -268,8 +267,8 @@ def matern_covariance_ii_or_tt(
         If True, return the vector of pointwise variances. If False, return
         the full covariance matrix.
     nodes : int, optional
-        Base number of quadrature nodes used by the Torch backend. The NumPy
-        backend accepts this argument for API consistency and uses SciPy.
+        Base number of quadrature nodes used by the Torch backend. NumPy
+        accepts this argument for API consistency, but it has no effect.
     t_max : float, optional
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
@@ -328,8 +327,8 @@ def matern_covariance_it(
         If True, return the vector with entries ``k(x_i, y_i)``. If False,
         return the full cross-covariance matrix.
     nodes : int, optional
-        Base number of quadrature nodes used by the Torch backend. The NumPy
-        backend accepts this argument for API consistency and uses SciPy.
+        Base number of quadrature nodes used by the Torch backend. NumPy
+        accepts this argument for API consistency, but it has no effect.
     t_max : float, optional
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
@@ -387,18 +386,17 @@ def matern_covariance(
         If True, return elementwise covariances. If False, return a full
         covariance matrix.
     nodes : int, optional
-        Base number of quadrature nodes used by the Torch backend. The NumPy
-        backend accepts this argument for API consistency and uses SciPy.
+        Base number of quadrature nodes used by the Torch backend. NumPy
+        accepts this argument for API consistency, but it has no effect.
     t_max : float, optional
         Base upper integration limit for adaptive Torch quadrature.
     large_nu_method : str, optional
-        Numerical evaluation policy. With the Torch backend, the default
-        ``"auto"`` uses a size-calibrated recurrence for eligible CPU float64
-        value and first-derivative evaluations with scalar ``nu < 70``, a
-        uniform expansion for scalar ``nu >= 70``, and quadrature or exact
-        formulas otherwise. The NumPy backend uses SciPy. Use ``"quadrature"``
-        to force Torch quadrature. Explicit ``"uniform_asymptotic"`` is
-        Torch-only and requires scalar ``nu >= 70``.
+        Numerical evaluation policy. In both backends, the default ``"auto"``
+        uses a uniform expansion for scalar ``nu >= 70``. Below this threshold,
+        NumPy uses SciPy, while Torch selects among exact formulas, calibrated
+        recurrences, and quadrature. ``"quadrature"`` forces the SciPy path in
+        NumPy and quadrature in Torch. Explicit ``"uniform_asymptotic"``
+        requires scalar ``nu >= 70``.
 
     Returns
     -------
@@ -407,8 +405,8 @@ def matern_covariance(
 
     Notes
     -----
-    ``"quadrature"`` is the Torch reference path used to validate the
-    automatic large-order branch.
+    ``"quadrature"`` selects the backend reference path used to validate the
+    automatic large-order branch near its switching threshold.
     """
     if y is x or y is None:
         return matern_covariance_ii_or_tt(

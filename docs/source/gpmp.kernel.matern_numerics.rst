@@ -31,13 +31,14 @@ Consequently its Bessel argument is :math:`2\sqrt{\nu}h`, which matches
 Backend policy
 --------------
 
-NumPy evaluates the correlation with ``scipy.special.kve`` in the log domain.
-Both ``"auto"`` and ``"quadrature"`` select this SciPy implementation. If a
-large-order SciPy value is non-finite, the implementation uses the Gaussian
-limit only for that entry. The ``nodes`` and ``t_max`` arguments are accepted
-for API consistency but do not change the NumPy computation. NumPy rejects
-``"uniform_asymptotic"`` because that method is implemented only by the Torch
-backend.
+NumPy uses ``scipy.special.kve`` in the log domain for scalar
+:math:`\nu<70`. For scalar :math:`\nu\geq70`, ``"auto"`` evaluates the full
+correlation array with the uniform large-order expansion. This global switch
+avoids covariance matrices that mix scaled-Bessel values with individually
+repaired Gaussian-limit entries when SciPy becomes non-finite. Explicit
+``"quadrature"`` forces the SciPy path, while ``"uniform_asymptotic"`` forces
+the expansion in its supported range. The ``nodes`` and ``t_max`` arguments
+are accepted for API consistency but do not change the NumPy computation.
 
 Torch uses the following dispatch:
 
@@ -205,17 +206,17 @@ avoids repeating the costly quadrature normalization for each derivative.
 Large-order expansion
 ---------------------
 
-For scalar :math:`\nu\geq70`, the Torch ``"auto"`` policy evaluates the
-exponentially scaled Bessel function with a ten-term uniform large-order
-expansion. Its Debye-polynomial recurrence uses the coefficient organization
-from the SLATEC ``DASYIK`` routine. Derivatives with respect to the Bessel
-argument and order are propagated through the same recurrence
-:cite:p:`nistdlmf,slatecdasyik,gil2007numerical`.
+For scalar :math:`\nu\geq70`, both backends evaluate the exponentially scaled
+Bessel function with a ten-term uniform large-order expansion. Its
+Debye-polynomial recurrence uses the coefficient organization from the SLATEC
+``DASYIK`` routine. NumPy evaluates the correlation values. Torch also
+propagates derivatives with respect to the Bessel argument and order through
+the same recurrence :cite:p:`nistdlmf,slatecdasyik,gil2007numerical`.
 
 The switch at :math:`\nu=70` is a numerical dispatch boundary, not a change in
-the covariance definition. Tests compare values and derivatives from both
-methods around the boundary. ``large_nu_method="quadrature"`` remains available
-as the reference computation when investigating numerical behavior.
+the covariance definition. Tests compare values from both methods around the
+boundary and also compare Torch derivatives. ``large_nu_method="quadrature"``
+remains available as the backend reference computation near the boundary.
 
 Diagonal and covariance checks
 ------------------------------
@@ -237,9 +238,10 @@ API controls
 ------------
 
 ``large_nu_method``
-    Use ``"auto"`` in model code. Use ``"quadrature"`` to force the Torch
-    reference computation. Use ``"uniform_asymptotic"`` only for a deliberate
-    large-order Torch evaluation.
+    Use ``"auto"`` in model code. Use ``"quadrature"`` to force SciPy with the
+    NumPy backend or quadrature with the Torch backend. Use
+    ``"uniform_asymptotic"`` only for a deliberate scalar large-order
+    evaluation with :math:`\nu\geq70`.
 
 ``nodes``
     Base Gauss--Legendre node count for Torch quadrature. It has no effect with

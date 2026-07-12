@@ -168,13 +168,60 @@ class TestMatern(unittest.TestCase):
             )
 
     @unittest.skipUnless(_backend_name() == "numpy", "NumPy-only large-nu check")
-    def test_matern_numpy_rejects_torch_uniform_method(self):
-        with self.assertRaisesRegex(ValueError, "only with the Torch backend"):
+    def test_matern_numpy_explicit_uniform_requires_eligible_nu(self):
+        with self.assertRaisesRegex(ValueError, "requires scalar nu >= 70"):
             gnp.matern_correlation_from_squared_distance(
                 gnp.asarray([0.0, 1.0]),
-                100.0,
+                69.9,
                 large_nu_method="uniform_asymptotic",
             )
+        with self.assertRaisesRegex(ValueError, "requires scalar nu >= 70"):
+            gnp.matern_correlation_from_squared_distance(
+                gnp.asarray([0.0, 1.0]),
+                gnp.asarray([70.0, 71.0]),
+                large_nu_method="uniform_asymptotic",
+            )
+
+    @unittest.skipUnless(_backend_name() == "numpy", "NumPy-only large-nu check")
+    def test_matern_numpy_auto_switch_matches_scipy(self):
+        q = gnp.asarray([1.0e-4, 0.01, 0.1, 1.0, 10.0])
+        for nu_value in (69.9, 70.0, 70.1):
+            with self.subTest(nu=nu_value):
+                automatic = gnp.matern_correlation_from_squared_distance(q, nu_value)
+                scipy_value = gnp.matern_correlation_from_squared_distance(
+                    q, nu_value, large_nu_method="quadrature"
+                )
+                self.assertTrue(
+                    np.allclose(
+                        _to_numpy(automatic),
+                        _to_numpy(scipy_value),
+                        rtol=5.0e-11,
+                        atol=5.0e-13,
+                    )
+                )
+
+    @unittest.skipUnless(_backend_name() == "numpy", "NumPy-only large-nu check")
+    def test_matern_numpy_uniform_large_nu_matches_reference(self):
+        q = gnp.asarray([1.0e-4, 0.01, 0.1, 1.0, 10.0])
+        expected = np.asarray(
+            [
+                0.9999499010571133,
+                0.9950025342525368,
+                0.9511365123501992,
+                0.6060757316287829,
+                0.006838742669688495,
+            ]
+        )
+        for method in ("auto", "uniform_asymptotic"):
+            with self.subTest(method=method):
+                actual = gnp.matern_correlation_from_squared_distance(
+                    q, 500.0, large_nu_method=method
+                )
+                self.assertTrue(
+                    np.allclose(
+                        _to_numpy(actual), expected, rtol=5.0e-11, atol=5.0e-13
+                    )
+                )
 
     @unittest.skipUnless(_backend_name() == "numpy", "NumPy-only large-nu check")
     def test_matern_numpy_large_nu_repair_is_finite(self):

@@ -8,11 +8,17 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
 from scipy import special
+
+from ._matern_common import (
+    LARGE_NU_UNIFORM_THRESHOLD,
+    LOG2 as _LOG2,
+    LOG_PI_OVER_2 as _LOG_PI_OVER_2,
+    UNIFORM_ASYMPTOTIC_COEFFICIENTS as _UNIFORM_ASYMPTOTIC_COEFFICIENTS,
+)
 
 DEFAULT_QUADRATURE_NODES = 160
 # Used only to repair non-finite Matérn evaluations.
@@ -21,7 +27,6 @@ GAUSSIAN_FALLBACK_NU_THRESHOLD = 50.0
 LARGE_NU_METHOD_AUTO = "auto"
 LARGE_NU_METHOD_QUADRATURE = "quadrature"
 LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC = "uniform_asymptotic"
-_LOG2 = math.log(2.0)
 
 
 def _validate_large_nu_method(method: str) -> str:
@@ -34,11 +39,80 @@ def _validate_large_nu_method(method: str) -> str:
             "large_nu_method must be 'auto', 'quadrature', "
             "or 'uniform_asymptotic'"
         )
-    if method == LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC:
-        raise ValueError(
-            "uniform_asymptotic is available only with the Torch backend"
-        )
     return method
+
+
+def _use_uniform_asymptotic(nu: np.ndarray, method: str) -> bool:
+    if method == LARGE_NU_METHOD_QUADRATURE:
+        return False
+
+    eligible = (
+        nu.size == 1 and float(nu.reshape(())) >= LARGE_NU_UNIFORM_THRESHOLD
+    )
+    if method == LARGE_NU_METHOD_UNIFORM_ASYMPTOTIC and not eligible:
+        raise ValueError(
+            "uniform_asymptotic requires scalar nu >= "
+            f"{LARGE_NU_UNIFORM_THRESHOLD:g}"
+        )
+    return eligible
+
+
+def _large_nu_uniform_correlation(q: np.ndarray, nu: np.ndarray) -> np.ndarray:
+    """Evaluate the Matérn correlation by a uniform large-order expansion."""
+
+    q_b, _ = np.broadcast_arrays(q, nu)
+    out_shape = q_b.shape
+    q_flat = q_b.reshape(-1)
+    nu0 = nu.reshape(())
+    zero = q_flat == 0.0
+    safe_q = np.where(zero, np.ones_like(q_flat), q_flat)
+    z = np.sqrt(2.0 * nu0 * safe_q)
+
+    u = z / nu0
+    ra = np.sqrt(1.0 + u * u)
+    gln = np.arcsinh(1.0 / u)
+    h = 1.0 / (u + ra)
+    arg = nu0 * (gln - h)
+
+    v = 1.0 / ra
+    v2 = v * v
+    tau = -v / nu0
+
+    series = np.ones_like(z)
+    power = np.ones_like(z)
+    coefficient_index = 0
+    for degree in range(2, 12):
+        polynomial = _UNIFORM_ASYMPTOTIC_COEFFICIENTS[coefficient_index]
+        coefficient_index += 1
+        for _ in range(2, degree + 1):
+            polynomial = (
+                polynomial * v2
+                + _UNIFORM_ASYMPTOTIC_COEFFICIENTS[coefficient_index]
+            )
+            coefficient_index += 1
+        power = power * tau
+        series = series + power * polynomial
+
+    if np.any(series <= 0.0):
+        raise ValueError(
+            "uniform large-order expansion produced a nonpositive series"
+        )
+
+    log_kve = (
+        arg
+        + np.log(series)
+        + 0.5 * (_LOG_PI_OVER_2 + np.log(v) - np.log(nu0))
+    )
+    log_rho = (
+        (1.0 - nu0) * _LOG2
+        - special.gammaln(nu0)
+        + nu0 * np.log(z)
+        - z
+        + log_kve
+    )
+    rho = np.exp(log_rho)
+    rho = np.where(zero, np.ones_like(rho), rho)
+    return np.clip(rho.reshape(out_shape), 0.0, 1.0)
 
 
 def _repair_nonfinite_with_gaussian_limit(
@@ -89,9 +163,10 @@ def matern_correlation_from_squared_distance(
     """Evaluate the normalized Matérn correlation from squared distance.
 
     ``nodes`` and ``t_max`` are accepted for API compatibility with the Torch
-    quadrature path. The NumPy backend uses SciPy's scaled Bessel function for
-    ``"auto"`` and ``"quadrature"``. The explicit uniform expansion is
-    available only with the Torch backend.
+    quadrature path. With ``"auto"``, NumPy uses SciPy's scaled Bessel function
+    for scalar ``nu < 70`` and the uniform large-order expansion for scalar
+    ``nu >= 70``. ``"quadrature"`` forces the SciPy path, and
+    ``"uniform_asymptotic"`` explicitly selects the large-order expansion.
     """
 
     del nodes, t_max
@@ -105,6 +180,8 @@ def matern_correlation_from_squared_distance(
         raise ValueError("nu must be positive")
 
     q_b, nu_b = np.broadcast_arrays(q_arr, nu_arr)
+    if _use_uniform_asymptotic(nu_arr, large_nu_method):
+        return _large_nu_uniform_correlation(q_b, nu_arr)
     return _bessel_matern_from_broadcast(q_b, nu_b)
 
 
