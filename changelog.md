@@ -1,6 +1,16 @@
-- Unreleased Matérn numerical updates
-  * num/matern_torch.py: calibrate size-based recurrence dispatch
-  * config.py: store global and smoothness-bucket dispatch profiles
+- 0.9.38 continuous Matérn, parameter selection, and numerical updates
+  * kernel/matern.py: add continuous-regularity Matérn covariance functions
+  * num/matern_*.py: add NumPy and differentiable Torch numerical paths
+  * num/matern_recurrence_torch.py: add reduced-order value and derivative recurrences
+  * num/matern_torch.py: add calibrated global and smoothness-bucket dispatch
+  * kernel: reorganize initialization and named parameter-selection methods
+  * kernel/squared_exponential.py: add squared-exponential covariance functions
+  * examples: add Matérn covariance and regularity-selection examples
+  * misc/designs.py: use the global GPmp seed for randomized designs
+  * core/likelihood.py and num/torch_backend.py: preserve programming errors and handle linear-algebra failures explicitly
+  * num/numpy_backend.py: accept tuple shapes in rand and randn
+  * docs: expand the API reference, tutorial, examples, and Matérn numerical documentation
+  * tests: add Matérn, likelihood, design, dataloader, parameter, and kernel coverage
 
 - 0.9.37 packaging and installed-version fix
   * gpmp/__init__.py: read installed package metadata when VERSION is absent
