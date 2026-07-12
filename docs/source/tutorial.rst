@@ -202,8 +202,6 @@ to compare the posterior mean with reference values at test points.
 
 .. code-block:: python
 
-   import matplotlib.pyplot as plt
-
    import gpmp as gp
    import gpmp.num as gnp
 
@@ -231,23 +229,21 @@ to compare the posterior mean with reference values at test points.
    model, info = gp.kernel.select_parameters_sigma2_rho_with_reml(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
 
-   plt.figure()
-   plt.plot(zt, zpm, "ko", markersize=3)
-   lo = min(*plt.xlim(), *plt.ylim())
-   hi = max(*plt.xlim(), *plt.ylim())
-   plt.plot([lo, hi], [lo, hi], "r--", linewidth=1)
-   plt.xlabel("reference value")
-   plt.ylabel("predicted mean")
-   plt.title("Hartmann4: GP prediction on test points")
-   plt.grid(True)
-   plt.show()
+   fig = gp.plot.Figure()
+   fig.plot(zt, zpm, "ko", markersize=3)
+   (xmin, xmax), (ymin, ymax) = fig.ax.get_xlim(), fig.ax.get_ylim()
+   lo = min(xmin, ymin)
+   hi = max(xmax, ymax)
+   fig.plot([lo, hi], [lo, hi], "--", linewidth=1)
+   fig.xylabels("reference values", "posterior mean")
+   fig.title("Hartmann4: test predictions")
+   fig.grid()
+   fig.show()
 
 The resulting plot is:
 
 .. jupyter-execute::
    :hide-code:
-
-   import matplotlib.pyplot as plt
 
    import gpmp as gp
    import gpmp.num as gnp
@@ -274,18 +270,18 @@ The resulting plot is:
    model, info = gp.kernel.select_parameters_sigma2_rho_with_reml(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
 
-   plt.figure()
-   plt.plot(zt, zpm, "ko", markersize=3)
-   lo = min(*plt.xlim(), *plt.ylim())
-   hi = max(*plt.xlim(), *plt.ylim())
-   plt.plot([lo, hi], [lo, hi], "r--", linewidth=1)
-   plt.xlabel("reference value")
-   plt.ylabel("predicted mean")
-   plt.title("Hartmann4: GP prediction on test points")
-   plt.grid(True)
-   plt.show()
+   fig = gp.plot.Figure()
+   fig.plot(zt, zpm, "ko", markersize=3)
+   (xmin, xmax), (ymin, ymax) = fig.ax.get_xlim(), fig.ax.get_ylim()
+   lo = min(xmin, ymin)
+   hi = max(xmax, ymax)
+   fig.plot([lo, hi], [lo, hi], "--", linewidth=1)
+   fig.xylabels("reference values", "posterior mean")
+   fig.title("Hartmann4: test predictions")
+   fig.grid()
+   fig.show()
 
-Points close to the red line indicate accurate prediction. Strong
+Points close to the dashed reference line indicate accurate prediction. Strong
 systematic curvature or a large vertical spread would indicate bias or
 large prediction errors.
 

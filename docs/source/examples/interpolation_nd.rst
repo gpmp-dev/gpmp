@@ -83,8 +83,6 @@ Functions used
 .. jupyter-execute::
    :hide-code:
 
-   import numpy as np
-   import matplotlib.pyplot as plt
    from examples import gpmp_example04_nd as ex
 
    problem_name, f, dim, box, ni, xi, nt, xt = ex.choose_test_case(1)
@@ -93,19 +91,7 @@ Functions used
    model = ex.gp.Model(ex.constant_mean, ex.kernel)
    model, info = ex.gp.kernel.select_parameters_sigma2_rho_with_remap_logsigma2_logrho_prior(model, xi, zi, info=True)
    zpm, zpv = model.predict(xi, zi, xt)
-
-   zt_np = ex.gnp.to_np(zt).reshape(-1)
-   zpm_np = ex.gnp.to_np(zpm).reshape(-1)
-   zmin = min(float(np.min(zt_np)), float(np.min(zpm_np)))
-   zmax = max(float(np.max(zt_np)), float(np.max(zpm_np)))
-
-   fig, ax = plt.subplots(figsize=(5.4, 4.4))
-   ax.plot(zt_np, zpm_np, "ko", markersize=3)
-   ax.plot([zmin, zmax], [zmin, zmax], "--", linewidth=1)
-   ax.set_xlabel("reference values")
-   ax.set_ylabel("posterior mean")
-   ax.set_title(f"{problem_name}: test predictions")
-   ax.grid(True, "major", linestyle=(0, (1, 5)), linewidth=0.5)
+   ex.visualize_predictions(problem_name, zt, zpm)
 
    zloom, zloov, eloo = model.loo(xi, zi)
    ex.gp.plot.plot_loo(zi, zloom, zloov)

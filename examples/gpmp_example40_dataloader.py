@@ -17,7 +17,6 @@ License: GPLv3 (see LICENSE)
 import gpmp.num as gnp
 import gpmp as gp
 from gpmp.dataloader import Dataset, DataLoader
-import matplotlib.pyplot as plt
 
 
 def choose_test_case(problem, ni=2000):
@@ -73,14 +72,16 @@ def kernel(x, y, covparam, pairwise=False):
 
 
 def visualize_predictions(problem_name, zt, zpm):
-    plt.figure()
-    plt.plot(zt, zpm, "ko")
-    (xmin, xmax), (ymin, ymax) = plt.xlim(), plt.ylim()
+    fig = gp.plot.Figure()
+    fig.plot(zt, zpm, "ko", markersize=3)
+    (xmin, xmax), (ymin, ymax) = fig.ax.get_xlim(), fig.ax.get_ylim()
     xmin = min(xmin, ymin)
     xmax = max(xmax, ymax)
-    plt.plot([xmin, xmax], [xmin, xmax], "--")
-    plt.title(problem_name)
-    plt.show()
+    fig.plot([xmin, xmax], [xmin, xmax], "--", linewidth=1)
+    fig.xylabels("reference values", "posterior mean")
+    fig.title(f"{problem_name}: test predictions")
+    fig.grid()
+    fig.show()
 
 
 def main():
