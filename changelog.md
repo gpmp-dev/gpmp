@@ -1,5 +1,8 @@
-- Unreleased fixes
+- 0.9.39 large-order Matérn correction and documentation updates
   * num/matern_numpy.py: use the uniform large-order expansion for scalar nu >= 70
+  * tests/test_matern.py: add NumPy large-order accuracy and method-selection checks
+  * examples: use Hartmann4 for Matérn regularity selection and standardize prediction plots
+  * docs: explain large-order evaluation, continuous Matérn regularity, covariance extensibility, and package scope
 
 - 0.9.38 continuous Matérn, parameter selection, and numerical updates
   * kernel/matern.py: add continuous-regularity Matérn covariance functions
