@@ -20,6 +20,9 @@ def fisher_information(model, xi, covparam=None, epsilon: float = 1e-3):
     finite-difference numerical differentiation (with respect to
     the covariance parameters).
 
+    The covariance matrix must be positive definite. For conditionally
+    positive definite kernels, use ``fisher_information_cpd`` instead.
+
     Parameters
     ----------
     model : gpmp.core.Model
@@ -39,10 +42,10 @@ def fisher_information(model, xi, covparam=None, epsilon: float = 1e-3):
 
     Notes
     -----
-    1) The Fisher information for a zero-mean Gaussian vector with covariance K(θ) is:
-         I_{ij}(θ) = 0.5 * Tr(K^{-1}(θ) * ∂K(θ)/∂θ_i * K^{-1}(θ) * ∂K(θ)/∂θ_j).
-    2) dK/dθ_i is computed via central finite differences:
-         dK_i = [K(θ + e_i) - K(θ - e_i)] / (2 * epsilon).
+    1) The Fisher information for a zero-mean Gaussian vector with covariance K(theta) is:
+         I_{ij}(theta) = 0.5 * Tr(K^{-1}(theta) * dK(theta)/dtheta_i * K^{-1}(theta) * dK(theta)/dtheta_j).
+    2) dK/dtheta_i is computed via central finite differences:
+         dK_i = [K(theta + e_i) - K(theta - e_i)] / (2 * epsilon).
     3) This method can be computationally expensive for high-dimensional parameter spaces,
        but is robust when autodiff faces numerical instabilities.
     """
@@ -50,15 +53,20 @@ def fisher_information(model, xi, covparam=None, epsilon: float = 1e-3):
     p = theta.shape[0]
     I = gnp.empty((p, p))
 
-    # K and its inverse
+    # Factor K once for all covariance derivatives.
     K = model.covariance(xi, xi, theta)
     try:
-        K_inv = gnp.inv(K)
-    except Exception:
-        raise RuntimeError("Covariance matrix not invertible; adjust hyperparameters or add jitter.")
+        C = gnp.cho_factor(K, lower=True)
+    except Exception as exc:
+        if not gnp._is_linalg_exception(exc):
+            raise
+        raise RuntimeError(
+            "Covariance matrix is not positive definite; "
+            "adjust hyperparameters or add jitter."
+        ) from exc
 
     # Finite differences for dK_i (central)
-    dK = []
+    Kinv_dK = []
     for i in range(p):
 
         def f(tmp_val):
@@ -67,12 +75,12 @@ def fisher_information(model, xi, covparam=None, epsilon: float = 1e-3):
             return model.covariance(xi, xi, t)
 
         dK_i = gnp.derivative_finite_diff(f, theta[i], epsilon)
-        dK.append(dK_i)
+        Kinv_dK.append(gnp.cho_solve(C, dK_i))
 
     # Fisher entries
     for i in range(p):
         for j in range(i, p):
-            term = 0.5 * gnp.trace(K_inv @ dK[i] @ K_inv @ dK[j])
+            term = 0.5 * gnp.einsum("ij,ji->", Kinv_dK[i], Kinv_dK[j])
             I[i, j] = term
             I[j, i] = term
     return I
@@ -83,10 +91,10 @@ def fisher_information_cpd(model, xi, covparam=None, epsilon: float = 1e-3):
     Fisher information for covariance parameters with CPD kernels.
 
     If the mean is of type "linear_predictor", the information is computed
-    in contrast space with G = Wᵀ K W, where W spans Null(Pᵀ). Otherwise,
+    in contrast space with G = W^T K W, where W spans Null(P^T). Otherwise,
     the standard SPD formula with K is used.
 
-    I_ij = 0.5 * Tr( M^{-1} ∂M/∂θ_i M^{-1} ∂M/∂θ_j ),
+    I_ij = 0.5 * Tr( M^{-1} dM/dtheta_i M^{-1} dM/dtheta_j ),
     with M = G (CPD case) or M = K (SPD case).
 
     Parameters
@@ -118,10 +126,10 @@ def fisher_information_cpd(model, xi, covparam=None, epsilon: float = 1e-3):
         W = Q[:, P.shape[1] :]  # (n, n-q)
         G = gnp.matmul(W.T, gnp.matmul(K, W))  # SPD in contrast space
         # Pre-factorize for solves
-        Cg = gnp.cholesky(G)
+        Cg = gnp.cho_factor(G, lower=True)
 
-        # Finite differences for dK_i and then project: dG_i = Wᵀ dK_i W
-        dG = []
+        # Finite differences for dK_i and then project: dG_i = W^T dK_i W
+        Ginv_dG = []
         for i in range(p):
 
             def f(tmp):
@@ -131,18 +139,12 @@ def fisher_information_cpd(model, xi, covparam=None, epsilon: float = 1e-3):
 
             dK_i = gnp.derivative_finite_diff(f, theta[i], epsilon)
             dG_i = gnp.matmul(W.T, gnp.matmul(dK_i, W))
-            dG.append(dG_i)
-
-        # Helper: solve G^{-1} A via Cholesky
-        def Gsolve(A):
-            X, _ = gnp.cholesky_solve(G, A)
-            return X
+            Ginv_dG.append(gnp.cho_solve(Cg, dG_i))
 
         I = gnp.empty((p, p))
         for i in range(p):
-            Gi = Gsolve(dG[i])
             for j in range(i, p):
-                term = 0.5 * gnp.trace(Gi @ Gsolve(dG[j]))
+                term = 0.5 * gnp.einsum("ij,ji->", Ginv_dG[i], Ginv_dG[j])
                 I[i, j] = term
                 I[j, i] = term
         return I
@@ -166,7 +168,7 @@ def fisher_information_torch(model, xi, covparam):
     Returns
     -------
     fisher_info : ndarray (p, p)
-        Fisher Information matrix estimated as 0.5 * Hessian of log|K(θ)|.
+        Fisher Information matrix estimated as 0.5 * Hessian of log|K(theta)|.
 
     Notes
     -----

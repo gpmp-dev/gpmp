@@ -200,7 +200,7 @@ def _compute_posterior_variance(model, xt, lambdamu_t, RHS, return_type=0):
 
 
 def _kriging_predictor_nullspace(model, xi, xt, return_type=0):
-    """CPD-safe universal kriging using contrasts (nullspace of Pᵀ).
+    """CPD-safe universal kriging using contrasts (nullspace of P^T).
 
     This is a fallback (and often a robust default) when the block system
     in `kriging_predictor` is ill-conditioned due to conditional positive
@@ -226,32 +226,29 @@ def _kriging_predictor_nullspace(model, xi, xt, return_type=0):
     Pt = model.mean(xt, model.meanparam)  # (m, q)
 
     Q, R = gnp.qr(P, mode="complete")
-    Q1, W = Q[:, :q], Q[:, q:]  # W spans Null(Pᵀ)
+    Q1, W = Q[:, :q], Q[:, q:]  # W spans Null(P^T)
     Rq = R[:q, :q]
 
     KW = gnp.matmul(K, W)
     G = gnp.matmul(W.T, KW)  # SPD in contrast space
 
-    # Solve alpha = G^{-1} Wᵀ K(Xi,Xt)
-    alpha, _ = gnp.cholesky_solve(G, gnp.matmul(W.T, Kit))
-    # Solve beta  = Rq^{-T} P(Xt)ᵀ  (enforces unbiasedness constraints)
-    beta = gnp.solve(Rq.T, Pt.T, assume_a="sym")
+    # Enforce P^T lambda = Pt^T, then solve the projected covariance equation.
+    beta = gnp.solve_triangular(Rq.T, Pt.T, lower=True)
+    KQ1 = gnp.matmul(K, Q1)
+    rhs = gnp.matmul(W.T, Kit) - gnp.matmul(gnp.matmul(W.T, KQ1), beta)
+    alpha, _ = gnp.cholesky_solve(G, rhs)
 
     lambda_t = gnp.matmul(W, alpha) + gnp.matmul(Q1, beta)
 
     if return_type == -1:
-        zt_posterior_variance = None
-    elif return_type == 0:
-        v0 = model.covariance(xt, xt, model.covparam, pairwise=True)
-        RHS = gnp.vstack((Kit, Pt.T))
-        LM = gnp.vstack((lambda_t, beta))
-        zt_posterior_variance = v0 - gnp.einsum("i..., i...", LM, RHS)
-    elif return_type == 1:
-        V0 = model.covariance(xt, xt, model.covparam, pairwise=False)
-        RHS = gnp.vstack((Kit, Pt.T))
-        LM = gnp.vstack((lambda_t, beta))
-        zt_posterior_variance = V0 - gnp.matmul(LM.T, RHS)
-    else:
-        raise ValueError("return_type must be in {-1,0,1}")
+        return lambda_t, None
+
+    # Recover the Lagrange multipliers from K lambda + P mu = Kit.
+    mu = gnp.solve_triangular(
+        Rq, gnp.matmul(Q1.T, Kit) - gnp.matmul(KQ1.T, lambda_t), lower=False
+    )
+    RHS = gnp.vstack((Kit, Pt.T))
+    LM = gnp.vstack((lambda_t, mu))
+    zt_posterior_variance = _compute_posterior_variance(model, xt, LM, RHS, return_type)
 
     return lambda_t, zt_posterior_variance

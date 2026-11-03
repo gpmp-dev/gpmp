@@ -20,7 +20,7 @@ def diag_Kinv_from_chol(C, lower: bool = True):
     Parameters
     ----------
     C : array_like, shape (n, n)
-        Cholesky factor of K. If `lower` is True, K = C Cᵀ; otherwise K = Cᵀ C.
+        Cholesky factor of K. If `lower` is True, K = C C^T; otherwise K = C^T C.
     lower : bool, optional
         Whether C is lower-triangular (default True).
 
@@ -31,7 +31,7 @@ def diag_Kinv_from_chol(C, lower: bool = True):
 
     Notes
     -----
-    If K = C Cᵀ with C lower-triangular, then K^{-1} = C^{-T} C^{-1}.
+    If K = C C^T with C lower-triangular, then K^{-1} = C^{-T} C^{-1}.
     Let T = C^{-1}. Then diag(K^{-1}) equals the column-wise sum of squares of T.
     For the upper-triangular convention, it is the row-wise sum of squares.
     """
@@ -57,13 +57,13 @@ def compute_contrast_matrix(P):
     Returns
     -------
     W : array_like, shape (n, n-q)
-        Columns of W span Null(Pᵀ). Built from a complete QR of P.
+        Columns of W span Null(P^T). Built from a complete QR of P.
 
     Notes
     -----
-    A complete QR factorization P = Q R with Q ∈ ℝ^{n×n} yields
-    Q = [Q₁ | Q₂], where Q₁ spans Col(P) and Q₂ spans Null(Pᵀ).
-    We return W = Q₂.
+    A complete QR factorization P = Q R with Q in R^{n x n} yields
+    Q = [Q1 | Q2], where Q1 spans Col(P) and Q2 spans Null(P^T).
+    We return W = Q2.
     """
     n, q = P.shape
     Q, R = gnp.qr(P, mode="complete")
@@ -71,26 +71,26 @@ def compute_contrast_matrix(P):
 
 
 def compute_contrast_covariance(W, K):
-    """Compute covariance matrix of contrasts G = Wᵀ (K W).
+    """Compute covariance matrix of contrasts G = W^T (K W).
 
     Parameters
     ----------
     W : array_like, shape (n, n-q)
-        Contrast matrix (columns in Null(Pᵀ)).
+        Contrast matrix (columns in Null(P^T)).
     K : array_like, shape (n, n)
         Covariance matrix at observation points.
 
     Returns
     -------
     G : array_like, shape (n-q, n-q)
-        Covariance of the contrasts Wᵀ z when z ~ N(0, K).
+        Covariance of the contrasts W^T z when z ~ N(0, K).
     """
     return gnp.matmul(W.T, gnp.matmul(K, W))
 
 
 # Optional helper (not strictly required by current callers) -------------------
 def qr_nullspace(P):
-    """Return (Q1, W, Rq) where columns of W span Null(Pᵀ).
+    """Return (Q1, W, Rq) where columns of W span Null(P^T).
 
     Parameters
     ----------
@@ -101,7 +101,7 @@ def qr_nullspace(P):
     Q1 : array_like, shape (n, q)
         Orthonormal basis of Col(P).
     W  : array_like, shape (n, n-q)
-        Orthonormal basis of Null(Pᵀ).
+        Orthonormal basis of Null(P^T).
     Rq : array_like, shape (q, q)
         Upper-triangular factor for the leading block.
     """
@@ -121,10 +121,11 @@ def norm_k_sqrd_with_zero_mean(model, xi, zi, covparam):
 def k_inverses(model, xi, zi, covparam):
     """Compute z^T K^-1 z, K^-1 1 and K^-1 z."""
     K = model.covariance(xi, xi, covparam)
-    ones_vector = gnp.ones(zi.shape)
-    Kinv = gnp.cholesky_inv(K)
-    Kinv_zi = gnp.einsum("...i, i...", Kinv, zi)
-    Kinv_1 = gnp.einsum("...i, i...", Kinv, ones_vector)
+    z = zi.reshape(-1)
+    rhs = gnp.stack((gnp.ones_like(z), z), axis=1)
+    Kinv_rhs, _ = gnp.cholesky_solve(K, rhs)
+    Kinv_1 = Kinv_rhs[:, 0].reshape(zi.shape)
+    Kinv_zi = Kinv_rhs[:, 1].reshape(zi.shape)
     zTKinvz = gnp.einsum("i..., i...", zi, Kinv_zi)
     return zTKinvz, Kinv_1, Kinv_zi
 
